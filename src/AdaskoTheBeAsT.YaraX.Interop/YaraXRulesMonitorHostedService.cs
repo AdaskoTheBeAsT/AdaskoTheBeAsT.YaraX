@@ -52,42 +52,11 @@ internal sealed class YaraXRulesMonitorHostedService(
         base.Dispose();
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        var config = options.Value;
-        if (!config.HotReload.Enabled
-            || !HasWatchableFileSource(config))
-        {
-            return;
-        }
-
-        using var timer = new PeriodicTimer(config.HotReload.PollInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
-            {
-                await CheckAndReloadAsync(config, stoppingToken).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException ex) when (stoppingToken.IsCancellationRequested)
-        {
-            _ = ex;
-        }
-        finally
-        {
-            rulesProvider.RulesReloaded -= OnRulesReloaded;
-        }
-    }
-
-    private static bool HasWatchableFileSource(YaraXConfiguration config) =>
-        !string.IsNullOrWhiteSpace(config.CompiledRulesFilePath)
-        || !string.IsNullOrWhiteSpace(config.ResolveEffectiveRulesDirectory());
-
     [SuppressMessage(
         "Security",
         "SCS0018:Potential Path Traversal vulnerability",
         Justification = "Trusted application configuration controls YARA rule file and directory paths.")]
-    private static string? TryComputeFingerprint(YaraXConfiguration config)
+    internal static string? TryComputeFingerprint(YaraXConfiguration config)
     {
         var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(config.CompiledRulesFilePath))
@@ -137,7 +106,7 @@ internal sealed class YaraXRulesMonitorHostedService(
         return ruleFiles.All(file => TryAppendFileStamp(sb, file)) ? sb.ToString() : null;
     }
 
-    private static bool IsWatchedRuleFile(string filePath)
+    internal static bool IsWatchedRuleFile(string filePath)
     {
         var fileName = Path.GetFileName(filePath);
         if (string.IsNullOrEmpty(fileName)
@@ -152,6 +121,37 @@ internal sealed class YaraXRulesMonitorHostedService(
                || string.Equals(extension, ".yar", StringComparison.OrdinalIgnoreCase)
                || string.Equals(extension, ".yara", StringComparison.OrdinalIgnoreCase);
     }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var config = options.Value;
+        if (!config.HotReload.Enabled
+            || !HasWatchableFileSource(config))
+        {
+            return;
+        }
+
+        using var timer = new PeriodicTimer(config.HotReload.PollInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+            {
+                await CheckAndReloadAsync(config, stoppingToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException ex) when (stoppingToken.IsCancellationRequested)
+        {
+            _ = ex;
+        }
+        finally
+        {
+            rulesProvider.RulesReloaded -= OnRulesReloaded;
+        }
+    }
+
+    private static bool HasWatchableFileSource(YaraXConfiguration config) =>
+        !string.IsNullOrWhiteSpace(config.CompiledRulesFilePath)
+        || !string.IsNullOrWhiteSpace(config.ResolveEffectiveRulesDirectory());
 
     [SuppressMessage(
         "Security",

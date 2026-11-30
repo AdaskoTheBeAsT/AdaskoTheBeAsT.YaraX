@@ -356,7 +356,7 @@ internal static class OpenTelemetryExtensions
         }
     }
 
-    private sealed class AzureMonitorRegisteredMarker
+    internal sealed class AzureMonitorRegisteredMarker
     {
         public bool IsRegistered { get; } = true;
     }

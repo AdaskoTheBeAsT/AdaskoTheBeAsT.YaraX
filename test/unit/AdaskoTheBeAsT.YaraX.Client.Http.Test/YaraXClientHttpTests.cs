@@ -76,6 +76,9 @@ public sealed class YaraXClientHttpTests
         var defaultUri = client.BuildScanStreamUri(options: null);
         defaultUri.Should().Be(new Uri("https://yara.example/api/v1/yarax/scan"));
 
+        var defaultObjectUri = client.BuildScanStreamUri(new YaraXScanOptions());
+        defaultObjectUri.Should().Be(new Uri("https://yara.example/api/v1/yarax/scan"));
+
         var customUri = client.BuildScanStreamUri(
             new YaraXScanOptions
             {
@@ -297,6 +300,253 @@ public sealed class YaraXClientHttpTests
                 (HttpMethod.Get, "/api/v1/yarax/rules/status"),
                 (HttpMethod.Post, "/api/v1/yarax/rules/reload"),
                 (HttpMethod.Post, "/api/v1/yarax/rules/sync?package=Extended&force=true&releaseTag=20261129"));
+    }
+
+    [Fact]
+    public async Task ErrorResponses_WithNonJsonBody_FallBackToStatusAndRawBodyAsync()
+    {
+        using var handler = new DelegateHttpMessageHandler((
+            _,
+            _) => Task.FromResult(
+            new HttpResponseMessage(HttpStatusCode.BadGateway)
+            {
+                Content = new StringContent("<html>Bad Gateway</html>", Encoding.UTF8, "text/html"),
+            }));
+
+        using var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://scanner.local"),
+        };
+        var client = new YaraXScannerClient(httpClient, new StaticOptionsMonitor(new YaraXClientOptions()));
+
+        Func<Task> act = async () => await client.ScanBytesAsync(
+            "data"u8.ToArray(),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var ex = (await act.Should().ThrowAsync<HttpRequestException>()).Which;
+        ex.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+        ex.Message.Should().Contain("502");
+    }
+
+    [Fact]
+    public void AddYaraXHttpClient_SupportsNamedSectionDirectSectionAndRejectsInvalidUrl()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["CustomYara:Url"] = "https://custom.example/api",
+                })
+            .Build();
+
+        var namedServices = new ServiceCollection();
+        namedServices.AddYaraXHttpClient("CustomYara", config);
+        using var namedProvider = namedServices.BuildServiceProvider();
+        namedProvider.GetRequiredService<IOptions<YaraXClientOptions>>()
+            .Value.Url
+            .Should()
+            .Be("https://custom.example/api");
+
+        var sectionServices = new ServiceCollection();
+        sectionServices.AddYaraXHttpClient(config.GetSection("CustomYara"));
+        using var sectionProvider = sectionServices.BuildServiceProvider();
+        sectionProvider.GetRequiredService<IOptions<YaraXClientOptions>>()
+            .Value.Url
+            .Should()
+            .Be("https://custom.example/api");
+
+        var emptyConfig = new ConfigurationBuilder().Build();
+        var emptyServices = new ServiceCollection();
+        emptyServices.AddYaraXHttpClient(emptyConfig);
+        using var emptyProvider = emptyServices.BuildServiceProvider();
+        emptyProvider.GetRequiredService<IOptions<YaraXClientOptions>>().Value.Url.Should().BeEmpty();
+
+        var invalidServices = new ServiceCollection();
+        invalidServices.AddYaraXHttpClient(options => options.Url = "ftp://invalid.example");
+        using var invalidProvider = invalidServices.BuildServiceProvider();
+        using var httpClient = new HttpClient();
+        var act = () => YaraXClientServiceCollectionExtensions.ConfigureHttpClient(invalidProvider, httpClient);
+        act.Should().Throw<InvalidOperationException>().WithMessage("*HTTP/HTTPS*");
+    }
+
+    [Fact]
+    public async Task NonDisposingStreamContent_CoversSeekableNonSeekableLengthAndCopyToAsync()
+    {
+        var data = "0123456789"u8.ToArray();
+
+        await using var seekable = new MemoryStream(data)
+        {
+            Position = 3,
+        };
+        using var contentWithoutExpected = new NonDisposingStreamContent(seekable, expectedLength: null);
+        contentWithoutExpected.CanReplay.Should().BeTrue();
+        contentWithoutExpected.KnownLength.Should().Be(7);
+        contentWithoutExpected.Headers.ContentLength.Should().Be(7);
+        await contentWithoutExpected.LoadIntoBufferAsync(TestContext.Current.CancellationToken);
+
+        await using var dest = new MemoryStream();
+        await contentWithoutExpected.CopyToAsync(dest, TestContext.Current.CancellationToken);
+        dest.ToArray().Should().Equal("3456789"u8.ToArray());
+
+        // Exercise TryComputeLength directly across all branches (expectedLength, seekable, past-end, non-seekable)
+        const System.Reflection.BindingFlags nonPublicDeclaredInstance =
+            System.Reflection.BindingFlags.NonPublic
+            | System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.DeclaredOnly;
+        var tryComputeLength = typeof(NonDisposingStreamContent).GetMethod(
+            "TryComputeLength",
+            nonPublicDeclaredInstance,
+            [typeof(long).MakeByRefType()])!;
+        var serialize2Arg = typeof(NonDisposingStreamContent).GetMethod(
+            "SerializeToStreamAsync",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+            [typeof(Stream), typeof(TransportContext)])!;
+
+        object?[] seekableArgs = [0L];
+        ((bool)tryComputeLength.Invoke(contentWithoutExpected, seekableArgs)!).Should().BeTrue();
+        ((long)seekableArgs[0]!).Should().Be(7);
+
+        // Exercise 2-arg SerializeToStreamAsync(Stream, TransportContext?)
+        await using var seekableLegacy = new MemoryStream(data)
+        {
+            Position = 3,
+        };
+        using var legacyContent = new NonDisposingStreamContent(seekableLegacy, expectedLength: null);
+        await using var destLegacy = new MemoryStream();
+        await (Task)serialize2Arg.Invoke(legacyContent, [destLegacy, null])!;
+        destLegacy.ToArray().Should().Equal("3456789"u8.ToArray());
+
+        // Exercise TryComputeLength when _expectedLength is specified
+        await using var seekableExpected = new MemoryStream(data);
+        using var contentWithExpected = new NonDisposingStreamContent(seekableExpected, expectedLength: 10);
+        object?[] expectedArgs = [0L];
+        ((bool)tryComputeLength.Invoke(contentWithExpected, expectedArgs)!).Should().BeTrue();
+        ((long)expectedArgs[0]!).Should().Be(10);
+
+        // Exercise negative remaining (Position > Length) on seekable stream
+        await using var positionedPastEnd = new MemoryStream(data)
+        {
+            Position = 20,
+        };
+        using var pastEndContent = new NonDisposingStreamContent(positionedPastEnd, expectedLength: null);
+        pastEndContent.KnownLength.Should().BeNull();
+        object?[] pastEndArgs = [0L];
+        ((bool)tryComputeLength.Invoke(pastEndContent, pastEndArgs)!).Should().BeFalse();
+
+        // Exercise non-seekable stream KnownLength and TryComputeLength -> false
+        await using var nonSeekable = new NonSeekableMemoryStream(data);
+        using var nonSeekableContent = new NonDisposingStreamContent(nonSeekable, expectedLength: null);
+        nonSeekableContent.CanReplay.Should().BeFalse();
+        nonSeekableContent.KnownLength.Should().BeNull();
+        await nonSeekableContent.LoadIntoBufferAsync(TestContext.Current.CancellationToken);
+        nonSeekableContent.Headers.ContentLength.Should().Be(data.Length);
+
+        // Cover YaraXRuleProfilingInfo contract defaults
+        var profiling = new YaraXRuleProfilingInfo();
+        profiling.Namespace.Should().BeEmpty();
+        profiling.RuleName.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void YaraXHttpRequestOptions_CoversNullMethodsAndAllContentKinds()
+    {
+        YaraXHttpRequestOptions.CanSafelyRetry(request: null, maxRetryableContentBytes: 1024).Should().BeFalse();
+        YaraXHttpRequestOptions.CanSafelyReplayContent(request: null, maxRetryableContentBytes: 1024)
+            .Should()
+            .BeFalse();
+
+        using var postRequest = new HttpRequestMessage(HttpMethod.Post, "https://yara.example/scan");
+        YaraXHttpRequestOptions.CanSafelyRetry(postRequest, maxRetryableContentBytes: 1024).Should().BeFalse();
+
+        using var getRequest = new HttpRequestMessage(HttpMethod.Get, "https://yara.example/rules");
+        YaraXHttpRequestOptions.CanSafelyRetry(getRequest, maxRetryableContentBytes: 1024).Should().BeTrue();
+
+        using var headRequest = new HttpRequestMessage(HttpMethod.Head, "https://yara.example/rules");
+        YaraXHttpRequestOptions.CanSafelyRetry(headRequest, maxRetryableContentBytes: 1024).Should().BeTrue();
+
+        using var optionsRequest = new HttpRequestMessage(HttpMethod.Options, "https://yara.example/rules");
+        YaraXHttpRequestOptions.CanSafelyRetry(optionsRequest, maxRetryableContentBytes: 1024).Should().BeTrue();
+
+        using var streamForRequest = new MemoryStream("abc"u8.ToArray());
+        using var streamContentRequest = new HttpRequestMessage(HttpMethod.Get, "https://yara.example/scan")
+        {
+            Content = new StreamContent(streamForRequest),
+        };
+        YaraXHttpRequestOptions.CanSafelyReplayContent(streamContentRequest, maxRetryableContentBytes: 1024)
+            .Should()
+            .BeFalse();
+
+        using var smallStringRequest = new HttpRequestMessage(HttpMethod.Get, "https://yara.example/scan")
+        {
+            Content = new StringContent("abc", Encoding.UTF8, "text/plain"),
+        };
+        YaraXHttpRequestOptions.CanSafelyReplayContent(smallStringRequest, maxRetryableContentBytes: 1024)
+            .Should()
+            .BeTrue();
+        YaraXHttpRequestOptions.CanSafelyReplayContent(smallStringRequest, maxRetryableContentBytes: 1)
+            .Should()
+            .BeFalse();
+
+        using var multipartRequest = new HttpRequestMessage(HttpMethod.Get, "https://yara.example/scan")
+        {
+            Content = new MultipartContent(),
+        };
+        YaraXHttpRequestOptions.CanSafelyReplayContent(multipartRequest, maxRetryableContentBytes: 1024)
+            .Should()
+            .BeFalse();
+    }
+
+    private sealed class NonSeekableMemoryStream(byte[] data) : Stream
+    {
+        private int _index;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(
+            byte[] buffer,
+            int offset,
+            int count)
+        {
+            var remaining = data.Length - _index;
+            if (remaining <= 0)
+            {
+                return 0;
+            }
+
+            var toCopy = Math.Min(count, remaining);
+            Buffer.BlockCopy(data, _index, buffer, offset, toCopy);
+            _index += toCopy;
+            return toCopy;
+        }
+
+        public override long Seek(
+            long offset,
+            SeekOrigin origin) =>
+            throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(
+            byte[] buffer,
+            int offset,
+            int count) =>
+            throw new NotSupportedException();
     }
 
     private sealed class StaticOptionsMonitor(YaraXClientOptions value)

@@ -96,7 +96,7 @@ internal static class RateLimitingExtensions
             : "ip:unknown";
     }
 
-    private static RateLimitPartition<string> CreateScanPartitionLimiter(
+    internal static RateLimitPartition<string> CreateScanPartitionLimiter(
         HttpContext httpContext,
         RateLimiterSettings settings)
     {
@@ -112,7 +112,7 @@ internal static class RateLimitingExtensions
             _ => new CompositeScanRateLimiter(scanRule));
     }
 
-    private static RateLimitPartition<string> CreateAdminPartitionLimiter(
+    internal static RateLimitPartition<string> CreateAdminPartitionLimiter(
         HttpContext httpContext,
         RateLimiterSettings settings)
     {
@@ -192,7 +192,7 @@ internal static class RateLimitingExtensions
             .ConfigureAwait(false);
     }
 
-    private sealed class CompositeScanRateLimiter(ScanRateLimitRule rule) : RateLimiter
+    internal sealed class CompositeScanRateLimiter(ScanRateLimitRule rule) : RateLimiter
     {
         private readonly FixedWindowRateLimiter _windowLimiter = new(
             new FixedWindowRateLimiterOptions

@@ -325,7 +325,7 @@ public sealed class YaraXCompiler : IDisposable
         _handle.Dispose();
     }
 
-    private static List<YaraXCompilerDiagnostic> ParseDiagnostics(string json)
+    internal static List<YaraXCompilerDiagnostic> ParseDiagnostics(string json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {

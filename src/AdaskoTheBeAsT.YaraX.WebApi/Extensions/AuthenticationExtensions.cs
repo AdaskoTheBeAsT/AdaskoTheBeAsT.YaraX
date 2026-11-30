@@ -154,6 +154,57 @@ internal static class AuthenticationExtensions
         return HasAnyScopeMatch(user, allowedScopes);
     }
 
+    internal static void ValidateTenantAndAllowedClient(
+        TokenValidatedContext context,
+        AzureAdSettings azureAd)
+    {
+        var principal = context.Principal;
+        if (principal is null)
+        {
+            context.Fail("Missing token principal.");
+            return;
+        }
+
+        var logger = context.HttpContext.RequestServices
+            .GetService<ILoggerFactory>()
+            ?.CreateLogger(typeof(AuthenticationExtensions));
+
+        var tokenTenantId = principal.FindFirst("tid")?.Value
+                            ?? principal.FindFirst("http://schemas.microsoft.com/identity/claims/tenantid")?.Value;
+        if (string.IsNullOrWhiteSpace(tokenTenantId)
+            || !string.Equals(tokenTenantId.Trim(), azureAd.TenantId.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            if (logger is not null)
+            {
+                WebApiLogMessages.LogJwtTokenRejected(logger, "Tenant claim mismatch.");
+            }
+
+            context.Fail("Token tenant does not match the configured Entra ID tenant.");
+            return;
+        }
+
+        if (azureAd.AllowedClientIds.Count == 0)
+        {
+            return;
+        }
+
+        var callerClientId = principal.FindFirst("azp")?.Value
+                             ?? principal.FindFirst("appid")?.Value;
+        var isAllowed = !string.IsNullOrWhiteSpace(callerClientId)
+                        && azureAd.AllowedClientIds.Any(id =>
+                            !string.IsNullOrWhiteSpace(id)
+                            && string.Equals(id.Trim(), callerClientId.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (!isAllowed)
+        {
+            if (logger is not null)
+            {
+                WebApiLogMessages.LogJwtTokenRejected(logger, "Caller application is not in AllowedClientIds.");
+            }
+
+            context.Fail("Caller application is not authorized to access this API.");
+        }
+    }
+
     private static void RegisterMicrosoftIdentityWebApi(WebApplicationBuilder builder)
     {
         builder.Services
@@ -215,57 +266,6 @@ internal static class AuthenticationExtensions
 
             ValidateTenantAndAllowedClient(context, azureAd);
         };
-    }
-
-    private static void ValidateTenantAndAllowedClient(
-        TokenValidatedContext context,
-        AzureAdSettings azureAd)
-    {
-        var principal = context.Principal;
-        if (principal is null)
-        {
-            context.Fail("Missing token principal.");
-            return;
-        }
-
-        var logger = context.HttpContext.RequestServices
-            .GetService<ILoggerFactory>()
-            ?.CreateLogger(typeof(AuthenticationExtensions));
-
-        var tokenTenantId = principal.FindFirst("tid")?.Value
-                            ?? principal.FindFirst("http://schemas.microsoft.com/identity/claims/tenantid")?.Value;
-        if (string.IsNullOrWhiteSpace(tokenTenantId)
-            || !string.Equals(tokenTenantId.Trim(), azureAd.TenantId.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            if (logger is not null)
-            {
-                WebApiLogMessages.LogJwtTokenRejected(logger, "Tenant claim mismatch.");
-            }
-
-            context.Fail("Token tenant does not match the configured Entra ID tenant.");
-            return;
-        }
-
-        if (azureAd.AllowedClientIds.Count == 0)
-        {
-            return;
-        }
-
-        var callerClientId = principal.FindFirst("azp")?.Value
-                             ?? principal.FindFirst("appid")?.Value;
-        var isAllowed = !string.IsNullOrWhiteSpace(callerClientId)
-                        && azureAd.AllowedClientIds.Any(id =>
-                            !string.IsNullOrWhiteSpace(id)
-                            && string.Equals(id.Trim(), callerClientId.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!isAllowed)
-        {
-            if (logger is not null)
-            {
-                WebApiLogMessages.LogJwtTokenRejected(logger, "Caller application is not in AllowedClientIds.");
-            }
-
-            context.Fail("Caller application is not authorized to access this API.");
-        }
     }
 
     private static void RegisterFailClosedAuthorization(

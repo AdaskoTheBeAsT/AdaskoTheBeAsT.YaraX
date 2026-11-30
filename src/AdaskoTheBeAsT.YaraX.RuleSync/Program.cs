@@ -57,6 +57,29 @@ internal static class Program
         }
     }
 
+    internal static Task WriteLineAsync(
+        TextWriter output,
+        string message,
+        CancellationToken cancellationToken) =>
+        output.WriteLineAsync(message.AsMemory(), cancellationToken);
+
+    internal static async Task NotifyWebApiAsync(
+        TextWriter output,
+        string notifyUrl,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(notifyUrl, UriKind.Absolute));
+        using var response = await NotifyHttpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await WriteLineAsync(
+                output,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Notified WebApi reload endpoint '{notifyUrl}' ({(int)response.StatusCode})."),
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     private static async Task<int> ExecuteAsync(
         RuleSyncCliOptions cliOptions,
         ParseResult parseResult,
@@ -119,28 +142,5 @@ internal static class Program
         }
 
         return 0;
-    }
-
-    private static Task WriteLineAsync(
-        TextWriter output,
-        string message,
-        CancellationToken cancellationToken) =>
-        output.WriteLineAsync(message.AsMemory(), cancellationToken);
-
-    private static async Task NotifyWebApiAsync(
-        TextWriter output,
-        string notifyUrl,
-        CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(notifyUrl, UriKind.Absolute));
-        using var response = await NotifyHttpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        await WriteLineAsync(
-                output,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Notified WebApi reload endpoint '{notifyUrl}' ({(int)response.StatusCode})."),
-                cancellationToken)
-            .ConfigureAwait(false);
     }
 }

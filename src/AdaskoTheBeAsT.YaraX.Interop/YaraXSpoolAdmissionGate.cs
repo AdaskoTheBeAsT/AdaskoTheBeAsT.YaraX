@@ -177,7 +177,7 @@ internal sealed class YaraXSpoolAdmissionGate
                 ? Path.Combine(Path.GetTempPath(), "AdaskoTheBeAsT.YaraX")
                 : tempDirectory);
 
-    private static bool IsValidSpoolFileName(string fileName)
+    internal static bool IsValidSpoolFileName(string fileName)
     {
         if (!fileName.StartsWith(SpoolPrefix, StringComparison.Ordinal)
             || !fileName.EndsWith(SpoolExtension, StringComparison.Ordinal))
