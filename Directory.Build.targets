@@ -1,0 +1,40 @@
+<Project>
+  <!-- Deterministic build workaround -->
+  <Import Project="$(MSBuildThisFileDirectory)DeterministicBuild.targets" />
+
+  <PropertyGroup Condition="'$(IsPackable)' == 'true' And '$(PackAsTool)' != 'true'">
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)README.md"
+          Pack="true"
+          PackagePath="\"
+          Visible="false" />
+  </ItemGroup>
+
+  <Target Name="_PruneForeignYaraXNativeLibrariesOnPublish"
+          AfterTargets="ComputeFilesToPublish"
+          Condition="'$(RuntimeIdentifier)' != ''">
+    <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('win')) And $(RuntimeIdentifier.EndsWith('-x64'))">
+      <_KeepWinX64YaraXNative>true</_KeepWinX64YaraXNative>
+    </PropertyGroup>
+    <PropertyGroup
+      Condition="($(RuntimeIdentifier.Contains('musl')) Or $(RuntimeIdentifier.StartsWith('alpine'))) And $(RuntimeIdentifier.EndsWith('-x64'))">
+      <_KeepLinuxMuslX64YaraXNative>true</_KeepLinuxMuslX64YaraXNative>
+    </PropertyGroup>
+    <PropertyGroup
+      Condition="!$(RuntimeIdentifier.StartsWith('win')) And !$(RuntimeIdentifier.StartsWith('osx')) And !$(RuntimeIdentifier.Contains('musl')) And !$(RuntimeIdentifier.StartsWith('alpine')) And $(RuntimeIdentifier.EndsWith('-x64'))">
+      <_KeepLinuxGlibcX64YaraXNative>true</_KeepLinuxGlibcX64YaraXNative>
+    </PropertyGroup>
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'$(_KeepWinX64YaraXNative)' != 'true' And $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/')) == 'YaraXLib/yara_x_capi.dll'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'$(_KeepLinuxGlibcX64YaraXNative)' != 'true' And $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/')) == 'runtimes/linux-x64/native/libyara_x_capi.so'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'$(_KeepLinuxMuslX64YaraXNative)' != 'true' And $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/')) == 'runtimes/linux-musl-x64/native/libyara_x_capi.so'" />
+    </ItemGroup>
+  </Target>
+</Project>

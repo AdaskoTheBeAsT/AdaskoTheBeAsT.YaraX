@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "AdaskoTheBeAsT.YaraX.WebApi": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:50831;http://localhost:50832"
+    }
+  }
+}

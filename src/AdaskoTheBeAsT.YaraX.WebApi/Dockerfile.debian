@@ -1,0 +1,54 @@
+# Build from the repository root (Linux Docker engine):
+#   docker build -f src/AdaskoTheBeAsT.YaraX.WebApi/Dockerfile.debian -t adaskothebeast/yarax-webapi:debian .
+# Run with external RuleSync CLI updating a read-only mounted folder (hot-reloaded automatically):
+#   docker run --rm -p 127.0.0.1:8080:8080 -v /path/to/rules:/app/rules:ro adaskothebeast/yarax-webapi:debian
+# Run with built-in YARA Forge auto-update (Core / Extended / Full) cached in a writable mounted folder:
+#   docker run --rm -p 127.0.0.1:8080:8080 -v /path/to/rules:/app/rules -e YaraXConfiguration__YaraForge__AutoUpdate=true -e YaraXConfiguration__YaraForge__Package=Core adaskothebeast/yarax-webapi:debian
+# Note: Microsoft retired Debian tags starting with .NET 10/11 and moved the default glibc image to
+# Ubuntu (mcr.microsoft.com/dotnet/aspnet:11.0 -> 11.0-resolute). The bundled lib/linux-x64/libyara_x_capi.so
+# is compiled on Debian 12 (GLIBC <= 2.34), so it works on Debian 12+, Ubuntu 22.04+, Ubuntu Chiseled, and Azure Linux.
+# Override BASE_IMAGE (e.g., mcr.microsoft.com/dotnet/aspnet:11.0-azurelinux4.0) if targeting another glibc base.
+ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:11.0
+ARG BASE_IMAGE=mcr.microsoft.com/dotnet/aspnet:11.0
+
+FROM ${SDK_IMAGE} AS build
+
+WORKDIR /src
+
+# Cache restore separately from source and native binary.
+COPY Directory.Build.props Directory.Build.targets DeterministicBuild.targets stylecop.json SecurityCodeScan.config.yml .editorconfig global.json ./
+COPY src/AdaskoTheBeAsT.YaraX.Contracts/AdaskoTheBeAsT.YaraX.Contracts.csproj src/AdaskoTheBeAsT.YaraX.Contracts/
+COPY src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj src/AdaskoTheBeAsT.YaraX.WebApi/
+
+RUN dotnet restore src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj -r linux-x64
+
+COPY lib/linux-x64/libyara_x_capi.so lib/linux-x64/libyara_x_capi.so
+COPY src/AdaskoTheBeAsT.YaraX.Contracts/ src/AdaskoTheBeAsT.YaraX.Contracts/
+COPY src/AdaskoTheBeAsT.YaraX.Interop/ src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.WebApi/ src/AdaskoTheBeAsT.YaraX.WebApi/
+
+RUN dotnet publish src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj \
+    -c Release \
+    -r linux-x64 \
+    --no-restore \
+    --self-contained false \
+    -p:UseAppHost=false \
+    -o /out
+
+FROM ${BASE_IMAGE}
+
+WORKDIR /app
+
+COPY --from=build /out/ /app/
+
+RUN mkdir -p /app/rules /app/temp \
+    && chown -R ${APP_UID}:${APP_UID} /app/rules /app/temp
+
+USER ${APP_UID}
+
+ENV ASPNETCORE_URLS=http://+:8080 \
+    YaraXConfiguration__TempDirectory=/app/temp
+EXPOSE 8080
+
+ENTRYPOINT ["dotnet", "AdaskoTheBeAsT.YaraX.WebApi.dll"]

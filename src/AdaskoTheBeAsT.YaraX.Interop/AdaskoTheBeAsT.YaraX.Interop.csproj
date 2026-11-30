@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>true</IsPackable>
+    <PackageId>AdaskoTheBeAsT.YaraX.Interop</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Interop</Title>
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
+    <Description>Managed .NET native interop wrapper (MIT) with bundled YARA-X native libraries (BSD 3-Clause), zero-downtime hot-reloadable rules provider, hosted thread-affine scanning worker pool, and YARA Forge rule sync (Windows x64, Linux glibc x64, Alpine musl x64).</Description>
+    <PackageTags>yara;yara-x;virustotal;yara-forge;interop;native;security;malware;scanner</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution" Version="3.1.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution.Hosting" Version="3.1.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Threading" Version="5.0.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Unmanaged" Version="5.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <_YaraXWinX64NativePath>$(MSBuildThisFileDirectory)..\..\lib\yara_x_capi.dll</_YaraXWinX64NativePath>
+    <_YaraXLinuxX64NativePath>$(MSBuildThisFileDirectory)..\..\lib\linux-x64\libyara_x_capi.so</_YaraXLinuxX64NativePath>
+    <_YaraXLinuxMuslX64NativePath>$(MSBuildThisFileDirectory)..\..\lib\linux-musl-x64\libyara_x_capi.so</_YaraXLinuxMuslX64NativePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)..\..\THIRD-PARTY-NOTICES.txt"
+          Link="THIRD-PARTY-NOTICES.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Pack="true"
+          PackagePath="\"
+          Visible="false" />
+    <None Include="$(_YaraXWinX64NativePath)"
+          Condition="Exists('$(_YaraXWinX64NativePath)')"
+          Link="YaraXLib\yara_x_capi.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Pack="true"
+          PackagePath="runtimes\win-x64\native\"
+          Visible="false" />
+    <None Include="$(_YaraXLinuxX64NativePath)"
+          Condition="Exists('$(_YaraXLinuxX64NativePath)')"
+          Link="runtimes\linux-x64\native\libyara_x_capi.so"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Pack="true"
+          PackagePath="runtimes\linux-x64\native\"
+          Visible="false" />
+    <None Include="$(_YaraXLinuxMuslX64NativePath)"
+          Condition="Exists('$(_YaraXLinuxMuslX64NativePath)')"
+          Link="runtimes\linux-musl-x64\native\libyara_x_capi.so"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Pack="true"
+          PackagePath="runtimes\linux-musl-x64\native\"
+          Visible="false" />
+  </ItemGroup>
+
+</Project>

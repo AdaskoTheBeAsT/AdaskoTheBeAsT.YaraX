@@ -1,0 +1,522 @@
+# 🛡️ AdaskoTheBeAsT.YaraX
+
+**High-performance, production-ready .NET wrapper, hosted worker pool, zero-downtime YARA-X Forge rule updater, ASP.NET Core Web API, and typed HTTP client for [VirusTotal YARA-X](https://github.com/VirusTotal/yara-x).**
+
+[![.NET](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4?logo=dotnet&logoColor=white)](#-projects)
+[![YARA-X](https://img.shields.io/badge/YARA--X%20C%20API-1.25.0-00A4EF)](#-native-library-compatibility)
+[![Platforms](https://img.shields.io/badge/x64-Windows%20%7C%20Linux%20glibc%20%7C%20Alpine%20musl-2EA44F)](#-native-library-compatibility)
+[![YARA Forge](https://img.shields.io/badge/YARA%20Forge-Core%20%7C%20Extended%20%7C%20Full-FF6F00)](#-yara-forge-rules--zero-downtime-hot-reload)
+[![Hot Reload](https://img.shields.io/badge/Hot%20Reload-Zero%20Downtime-blueviolet)](#-how-hot-reload-works)
+[![License](https://img.shields.io/badge/License-MIT%20%2B%20BSD--3--Clause-blue)](#-license)
+
+> Built on `AdaskoTheBeAsT.Interop.*` for rock-solid native lifetime management, thread-affine scanning workers, and AOT-friendly contracts.
+
+[⚡ Quick Start](#-60-second-quick-start) · [✨ Key Features](#-key-features) · [🧩 Projects](#-projects) · [🔄 How Hot Reload Works](#-how-hot-reload-works) · [📡 Web API](#-http-api-reference) · [🐳 Docker](#-docker-containers-linux--windows) · [⚙️ Configuration](#%EF%B8%8F-configuration-reference) · [🔌 HTTP Client & Uploads](#-typed-http-client--iuploadscanner-integration) · [📄 License](#-license)
+
+---
+
+## ✨ Key Features
+
+| Capability | What You Get Out of the Box |
+| --- | --- |
+| ⚡ **Native Rust Speed, Idiomatic .NET** | Direct `LibraryImport` interop with VirusTotal's Rust-powered **YARA-X `1.25.0`** (`YaraXCompiler`, `YaraXRules`, `YaraXScanner`, `YaraXBlockScanner`) with bundled Windows, Linux glibc, and Alpine musl binaries. |
+| 🔄 **True Zero-Downtime Hot Reload** | Atomic `.yrxc` + manifest swaps, reference-counted native handles (`YaraXRulesLease` + `DangerousAddRef`), lock-free worker version checks, and automatic rollback if a new rule fails to compile. |
+| 🎯 **Turnkey YARA Forge Tiers** | First-class support for **`Core`**, **`Extended`**, and **`Full`** bundles from [YARA HQ Forge](https://github.com/YARAHQ/yara-forge/releases) with GitHub SHA-256 verification and fast binary `.yrxc` caching. |
+| 🧵 **Production Worker Pool** | Dedicated thread-affine `YaraXScannerSession` pool with bounded queue backpressure, per-scan timeouts, Kubernetes health probes (`/health/live`, `/health/ready`), and versioned diagnostics (`/api/v1/diagnostics`). |
+| 🔐 **Hardened Web API & Client** | Fail-closed Microsoft Entra ID (`Microsoft.Identity.Web`) auth with Development-only no-auth mode, rate limiting, direct-to-spool admission budgets, optional OpenTelemetry, and a large-stream-safe `IYaraXScannerClient`. |
+| 🐳 **Hardened Containers Everywhere** | Ready-to-build Dockerfiles for **Ubuntu Chiseled** (distroless non-root), **Alpine musl**, **Debian/Ubuntu glibc**, and **Windows Nano Server**. |
+
+### 📊 YARA Forge Precompiled `.yrxc` Footprint & Speed
+
+Precompiling YARA Forge rules into `.yrxc` avoids multi-second compilation on every container boot. Sample measurements captured against YARA-X `1.25.0` (`yara_x_capi.dll`) with YARA Forge release `20261129` (`YaraXCompilerFlags.None`):
+
+| YARA Forge Tier | Rules | One-Time Compile | `.yrxc` Size | Cold Boot Deserialize | Sample 6.7 KB Scan |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 🟢 **`Core`** | 5,081 | ~1.0 s | 8.0 MB | **~49 ms** | ~1.9 ms |
+| 🟡 **`Extended`** | 10,851 | ~2.4 s | 16.7 MB | **~120 ms** | ~1.5 ms |
+| 🔴 **`Full`** | 11,855 | ~2.8 s | 18.9 MB | **~151 ms** | ~1.4 ms |
+
+> 💡 *Numbers vary by CPU, storage speed, and payload characteristics; all three tiers compile cleanly with default flags (`YaraXCompilerFlags.None`).*
+
+---
+
+## ⚡ 60-Second Quick Start
+
+### Option 1: Scan In-Process (10 Lines of C#)
+
+```csharp
+using AdaskoTheBeAsT.YaraX.Interop;
+
+using var rules = YaraXRules.Compile("""
+    rule suspicious_marker : demo {
+        strings:
+            $a = "SUSPICIOUS-TOKEN" ascii wide
+        condition:
+            $a
+    }
+    """);
+
+using var scanner = rules.CreateScanner();
+scanner.SetTimeout(TimeSpan.FromSeconds(10));
+
+var result = scanner.Scan("payload containing SUSPICIOUS-TOKEN"u8);
+if (result.IsMatch)
+{
+    Console.WriteLine($"🚨 Matched: {string.Join(", ", result.Matches.Select(m => m.Identifier))}");
+}
+```
+
+### Option 2: Run the Containerized Web API with YARA Forge Rules
+
+```powershell
+# 1. Download & precompile YARA Forge Core into a local folder
+#    (or run `yarax-rulesync --package Core --output C:\yara-rules` after installing the .NET tool)
+dotnet run --project src/AdaskoTheBeAsT.YaraX.RuleSync -- --package Core --output C:\yara-rules
+
+# 2. Build & run the Web API locally with rules mounted read-only (Linux Chiseled example)
+#    ASPNETCORE_ENVIRONMENT=Development enables local plain-HTTP no-auth mode (forbidden in Production)
+docker build -f src/AdaskoTheBeAsT.YaraX.WebApi/Dockerfile.chiseled -t adaskothebeast/yarax-webapi:chiseled .
+docker run --rm -p 127.0.0.1:8080:8080 `
+  -e ASPNETCORE_ENVIRONMENT=Development `
+  -v /yara-rules:/app/rules:ro `
+  adaskothebeast/yarax-webapi:chiseled
+
+# 3. Check readiness, inspect loaded ruleset status, and scan a payload
+curl.exe http://127.0.0.1:8080/health/ready
+curl.exe http://127.0.0.1:8080/api/v1/yarax/rules/status
+curl.exe -X POST http://127.0.0.1:8080/api/v1/yarax/scan `
+  -H "Content-Type: application/octet-stream" `
+  --data-binary "@sample.bin"
+```
+
+---
+
+## 🧩 Projects
+
+| Project | TFMs | NuGet | Role |
+| --- | --- | --- | --- |
+| 📄 `src/AdaskoTheBeAsT.YaraX.Contracts` | `net11.0;net10.0` | Library | AOT-safe DTOs, `YaraForgePackage`, manifest/status records, and `System.Text.Json` source-generated context (`YaraXJsonSerializerContext`). |
+| ⚙️ `src/AdaskoTheBeAsT.YaraX.Interop` | `net11.0;net10.0` | Library | Native `yara_x_capi` wrapper, process-pinned library loader (`PinnedLibraryCache`), race-free hot-reloadable `IYaraXRulesProvider`, lazy-refresh `YaraXScannerSession`, direct-to-spool admission budgets, `YaraForgeRuleSyncService`, mounted-folder monitor, and hosted worker pool (`IYaraXScannerService`). |
+| 🌐 `src/AdaskoTheBeAsT.YaraX.WebApi` | `net11.0` | App / Docker | Hardened versioned Minimal API (`/api/v1/...`) with Entra ID auth (`Microsoft.Identity.Web`), Development-only no-auth mode, rate limiting, `/health/live` & `/health/ready` probes, diagnostics, optional OpenTelemetry, and config-gated OpenAPI. |
+| 🔌 `src/AdaskoTheBeAsT.YaraX.Client.Http` | `net11.0;net10.0` | Library | Large-stream-safe resilient typed HTTP client (`IYaraXScannerClient`) with non-disposing stream uploads, optional Entra ID M2M authentication, and rule status/reload/sync methods. |
+| 🔄 `src/AdaskoTheBeAsT.YaraX.RuleSync` | `net11.0` | `.NET` Tool (`yarax-rulesync`) | `System.CommandLine`-based CLI sharing `YaraForgeRuleSyncService` to sync and precompile YARA Forge (`Core`, `Extended`, `Full`) into a mounted volume for air-gapped containers. |
+| 🧪 `test/unit/AdaskoTheBeAsT.YaraX.*.Test` | `net11.0;net10.0` | — | xUnit v3 unit tests covering `Interop`, `Client.Http`, and `RuleSync` (`net11.0`). |
+| 🧩 `test/integ/AdaskoTheBeAsT.YaraX.*.IntegrationTest` | `net11.0;net10.0` | — | Reqnroll BDD integration tests for hosted `Interop` services (`net11.0;net10.0`) and JasperFx Alba Web API tests (`net11.0`). |
+
+---
+
+## 🔄 YARA Forge Rules & Zero-Downtime Hot Reload
+
+Both `AdaskoTheBeAsT.YaraX.WebApi` and in-process `AddYaraXInterop(...)` hosts load precompiled [YARA Forge](https://github.com/YARAHQ/yara-forge/releases) rule bundles (`yara-forge-{core|extended|full}.yrxc` + `yara-forge-manifest.json`) from a mounted directory and reload them **without stopping scans or dropping requests**.
+
+### Choose Your Deployment Pattern
+
+| | 🔒 Option A: External `RuleSync` CLI + Read-Only Mount | 🤖 Option B: Built-In Auto-Updater + Writable Cache |
+| --- | --- | --- |
+| **Best for** | Air-gapped / strict egress-blocked containers & K8s CronJob sidecars | Single-container deployments with outbound HTTPS to GitHub |
+| **Container mount** | Read-only (`:ro`) | Persistent read-write volume |
+| **How updates arrive** | Host scheduler / sidecar runs `yarax-rulesync` (`AdaskoTheBeAsT.YaraX.RuleSync`) | `YaraForgeRuleUpdaterHostedService` runs on startup + interval |
+| **How host reloads** | `YaraXRulesMonitorHostedService` polls folder (or `--notify-url`) | Direct in-memory `SwapRules(...)` (no disk re-read) |
+| **Tier switch on the fly** | Re-run CLI with `--package Extended` | `POST /api/v1/yarax/rules/sync?package=Extended` |
+
+### 🧭 How Hot Reload Works
+
+```mermaid
+flowchart LR
+    subgraph Triggers["Update Triggers"]
+        CLI["Option A: RuleSync CLI / External Writer"]
+        Updater["Option B: YaraForgeRuleUpdaterHostedService"]
+        API["Manual API: POST /reload or /sync"]
+    end
+
+    subgraph Disk["Mounted Rules Directory"]
+        Staging["Staging *.tmp files<br/>(ignored by monitor)"]
+        Files["yara-forge-*.yrxc +<br/>yara-forge-manifest.json<br/>(or *.yar / *.yara)"]
+    end
+
+    subgraph Host["Host Process (AdaskoTheBeAsT.YaraX.Interop)"]
+        Monitor["YaraXRulesMonitorHostedService<br/>(PeriodicTimer poll + debounce + SHA-256)"]
+        Provider["YaraXRulesProvider<br/>(Versioned YaraXRulesSnapshot<br/>+ CurrentVersion)"]
+        W1["Worker 1: YaraXScannerSession<br/>(_loadedVersion vs CurrentVersion)"]
+        W2["Worker N: YaraXScannerSession<br/>(_loadedVersion vs CurrentVersion)"]
+    end
+
+    CLI -->|"atomic File.Move"| Staging
+    Staging -->|"1. .yrxc  2. manifest"| Files
+    Files -->|"poll & stabilize"| Monitor
+    Monitor -->|"Reload()"| Provider
+
+    Updater -->|"download, verify, compile<br/>+ atomic write"| Files
+    Updater -->|"SwapRules() (no re-read)"| Provider
+    API -->|"Reload() / SyncAsync()"| Provider
+
+    Provider -.->|"RulesReloaded event<br/>(syncs baseline fingerprint)"| Monitor
+    Provider -->|"lock-free version check<br/>+ YaraXRulesLease"| W1
+    Provider -->|"lock-free version check<br/>+ YaraXRulesLease"| W2
+```
+
+#### Step-by-Step Lifecycle
+
+1. **Deterministic hosted startup ordering** (`AddYaraXInterop`):
+   - `YaraForgeRuleUpdaterHostedService` starts first. If `YaraForge:AutoUpdate` and `YaraForge:SyncOnStartup` are enabled and no cached `.yrxc` exists for the configured tier yet, it downloads and precompiles once before workers start. When a cached `.yrxc` already exists, startup loads it in milliseconds and checks GitHub in the background.
+   - `ExecutionWorkerPoolHostedService<YaraXScannerSession>` starts the dedicated scanner worker pool and loads the initial ruleset.
+   - `YaraXRulesMonitorHostedService` snapshots the initial disk fingerprint synchronously in `StartAsync` (preventing .NET 10+ `BackgroundService` startup races) and begins polling.
+2. **Atomic staging & integrity checks**:
+   - `YaraForgeRuleSyncService` downloads the zip archive to `*.tmp`, verifies the GitHub release SHA-256 digest, compiles with `yara_x_capi`, serializes to `.yrxc.tmp`, atomically moves `.yrxc` into place (`File.Move(..., overwrite: true)`), and finally atomically moves `yara-forge-manifest.json` last.
+   - Hidden dotfiles and `*.tmp` files are ignored by the monitor so half-written files never trigger a reload.
+3. **Mount-safe change detection & debouncing (`YaraXRulesMonitorHostedService`)**:
+   - Uses a `PeriodicTimer` (`HotReload:PollInterval`, default `30s`) rather than `FileSystemWatcher`, which is unreliable across Docker bind mounts, Windows Nano Server volumes, SMB/CIFS, and NFS.
+   - Builds a fingerprint over `yara-forge-manifest.json` and `.yrxc`/`.yar`/`.yara` files using path, byte length, `LastWriteTimeUtc`, `CreationTimeUtc`, plus a SHA-256 content hash for files `<= 64 KiB` (so same-length overwrites inside a coarse timestamp tick are still detected).
+   - Skips ticks cleanly if a writer holds an exclusive lock (`IOException` / `UnauthorizedAccessException`) and retries on the next tick.
+   - Waits `HotReload:DebounceDelay` (default `2s`) and confirms the fingerprint has stabilized before calling `Reload()`.
+   - Keeps the last good ruleset live on compile/deserialization errors and remembers the failed fingerprint so errors log once instead of spamming every tick.
+4. **Rule loading precedence (`YaraXRulesProvider`)**:
+   - `CompiledRulesFilePath` ➡️ `yara-forge-manifest.json` + `.yrxc` in the rules directory ➡️ `.yar`/`.yara` source files in `RulesDirectory` + inline `RuleSources`.
+   - In-process sync (`AutoUpdate` or `POST /api/v1/yarax/rules/sync`) hands the compiled `YaraXRules` directly to `SwapRules(...)`, and `YaraXRulesMonitorHostedService` listens to `RulesReloaded` to advance its baseline without reloading twice.
+5. **Zero-downtime worker handoff & native lifetime safety**:
+
+```mermaid
+sequenceDiagram
+    participant Disk as Mounted Folder / Sync
+    participant Mon as YaraXRulesMonitorHostedService
+    participant Prov as YaraXRulesProvider
+    participant Worker as YaraXScannerSession (Worker Thread)
+    participant Native as Native YR_RULES / YR_SCANNER
+
+    Note over Prov,Native: Active: Snapshot v1 (refCount=1), Worker holds Scanner(v1) -> YR_RULES(v1)
+    Disk->>Mon: New .yrxc + manifest.json stabilized
+    Mon->>Prov: Reload()
+    Prov->>Native: Deserialize/compile v2 (outside scan path)
+    Note over Prov: On error: v1 stays active, exception logged
+    Prov->>Prov: Install Snapshot v2 (CurrentVersion = 2)<br/>Release Snapshot v1 provider ref
+    Prov-->>Mon: RulesReloaded(v2) -> update baseline
+
+    Note over Worker,Native: In-flight scan on v1 continues uninterrupted<br/>(ScannerHandle holds DangerousAddRef on YR_RULES v1)
+    Worker->>Native: Finish in-flight Scan(v1)
+
+    Note over Worker: Next scan arrives
+    Worker->>Prov: Lock-free check: CurrentVersion (2) != _loadedVersion (1)
+    Worker->>Prov: AcquireRules() -> YaraXRulesLease(v2)
+    Worker->>Native: Create Scanner(v2) [DangerousAddRef YR_RULES v2]
+    Worker->>Native: Dispose old Scanner(v1) [DangerousRelease YR_RULES v1]
+    Note over Native: Last worker disposes Scanner(v1) -> YR_RULES(v1) freed safely
+    Worker->>Native: Scan(v2)
+```
+
+- Steady-state scans perform **one lock-free `Volatile.Read`** (`_rulesProvider.CurrentVersion == _loadedVersion`).
+- Each worker lazily swaps its thread-affine `YaraXScanner` on its next scan via a short-lived `YaraXRulesLease`.
+- Native `YR_RULES` memory is freed deterministically only after both the provider and the last worker scanner release their references — zero pauses, zero dropped scans, zero use-after-free.
+
+### 🔒 Option A: External `RuleSync` CLI + Read-Only Mounted Folder
+
+Install `AdaskoTheBeAsT.YaraX.RuleSync` as a `.NET` CLI tool (`yarax-rulesync`) or run it directly from source:
+
+```powershell
+# Install as a global .NET tool
+dotnet tool install -g AdaskoTheBeAsT.YaraX.RuleSync
+
+# Sync YARA Forge Core (or Extended / Full) into C:\yara-rules
+yarax-rulesync --package Core --output C:\yara-rules
+
+# Or run from source and trigger an immediate reload on a running WebApi
+dotnet run --project src/AdaskoTheBeAsT.YaraX.RuleSync -- `
+  --package Extended `
+  --output C:\yara-rules `
+  --notify-url http://127.0.0.1:8080/api/v1/yarax/rules/reload
+```
+
+#### 📋 All `AdaskoTheBeAsT.YaraX.RuleSync` (`yarax-rulesync`) CLI Options
+
+| Option | Env Fallback | Default | Description |
+| --- | --- | --- | --- |
+| `-p, --package <Core\|Extended\|Full>` | `YARA_FORGE_PACKAGE` | `Core` | YARA Forge rule tier to download and compile. |
+| `-o, --output <directory>` | `YARA_FORGE_OUTPUT` | `rules` | Target directory for `.yrxc` and `yara-forge-manifest.json`. |
+| `--tag <release-tag>` | — | Latest | Pin a specific YARA Forge release tag (e.g. `20261129`). |
+| `--token <github-token>` | `GITHUB_TOKEN` | — | Optional GitHub token for higher API rate limits. |
+| `--force` | — | `false` | Force re-download and recompile even when SHA-256 matches. |
+| `--keep-source` | — | `false` | Keep extracted `yara-rules-*.yar` alongside the `.yrxc`. |
+| `--relaxed-regex` | — | `false` | Enable YARA-X relaxed regex syntax during compilation. |
+| `--ignore-module <name>` | — | — | Ignore a YARA module during compilation (repeatable). |
+| `--notify-url <url>` | — | — | Optional `POST` URL called after an update (e.g. `/api/v1/yarax/rules/reload`). |
+| `--api-base-url <url>` | — | `https://api.github.com` | Override GitHub Releases API base URL (mirror/proxy). |
+| `-?, -h, --help` | — | — | Show help and usage information. |
+| `--version` | — | — | Show tool version information. |
+
+### 🤖 Option B: Built-In Scheduled Updater + Writable Mounted Cache
+
+```powershell
+docker run --rm -p 127.0.0.1:8080:8080 `
+  -e ASPNETCORE_ENVIRONMENT=Development `
+  -v C:\yara-rules:C:\app\rules `
+  -e YaraXConfiguration__YaraForge__AutoUpdate=true `
+  -e YaraXConfiguration__YaraForge__Package=Core `
+  -e YaraXConfiguration__YaraForge__UpdateInterval=06:00:00 `
+  adaskothebeast/yarax-webapi:latest
+```
+
+Switch tiers or inspect status on the fly:
+
+```powershell
+# Inspect active version, rule count, and YARA Forge tag/SHA-256
+curl.exe http://127.0.0.1:8080/api/v1/yarax/rules/status
+
+# Switch to Extended on the fly (requires AutoUpdate or AllowOnDemandSync)
+curl.exe -X POST "http://127.0.0.1:8080/api/v1/yarax/rules/sync?package=Extended"
+
+# Force an immediate reload from the mounted directory
+curl.exe -X POST http://127.0.0.1:8080/api/v1/yarax/rules/reload
+```
+
+---
+
+## 📡 HTTP API Reference
+
+| Method & Route | Auth Policy | Purpose | Notable Status Codes |
+| --- | --- | --- | --- |
+| `POST /api/v1/yarax/scan` | `YaraXScan` | Stream raw bytes (`application/octet-stream`). Optional query params: `includeTags`, `includeMetadata`, `includePatterns`, `fastScan`, `timeoutSeconds`, `maxMatchesPerPattern`. | `200`, `400`, `401`, `403`, `413`, `415`, `429`, `503` |
+| `POST /api/v1/yarax/scan/bytes` | `YaraXScan` | Small JSON scan (`application/json`, `YaraXScanBytesRequest` with Base64 `data` + `options`, capped by `MaxJsonScanBytes`). | `200`, `400`, `401`, `403`, `413`, `415`, `429`, `503` |
+| `GET /api/v1/yarax/rules` | `YaraXScan` | Full metadata for every loaded rule (`YaraXRulesInfo`). | `200`, `401`, `403`, `429`, `503` |
+| `GET /api/v1/yarax/rules/status` | `YaraXScan` | Lightweight active ruleset status: version, count, imports, `loadedAtUtc`, and `forgeManifest`. | `200`, `401`, `403`, `429`, `503` |
+| `POST /api/v1/yarax/rules/reload` | `YaraXAdmin` | Reload rules immediately from disk / mounted folder. | `200`, `400`, `401`, `403`, `429`, `500` |
+| `POST /api/v1/yarax/rules/sync` | `YaraXAdmin` | Sync & hot-swap YARA Forge (`?package=Core\|Extended\|Full&force=false&releaseTag=...`). | `200`, `400`, `401`, `403`, `409` (disabled), `429`, `500` |
+| `GET /health/live` · `GET /health/ready` | Anonymous | Minimal plain-text (`Healthy`/`Degraded`/`Unhealthy`) liveness and worker-pool readiness probes. | `200`, `503` |
+| `GET /api/v1/diagnostics` | `YaraXAdmin` | Live worker pool queue depth, throughput, and session diagnostics. | `200`, `401`, `403`, `429` |
+| `GET /openapi/v1.json` | Config-gated | Built-in OpenAPI 3 specification (`OpenApi:Enabled=true`; disabled in Production by default, gated by `OpenApi:RequireAuthorization`). | `200`, `401`, `403`, `404` |
+
+> 🔐 **Authentication & Security Posture:** Production fails closed (`Authentication:Enabled=true` using `Microsoft.Identity.Web` Entra ID JWT validation with `YaraX.Scan` / `YaraX.Admin` roles/scopes, HSTS/HTTPS redirection, strict `AllowedHosts`, rate limiting, security headers, and RFC 9457 `ProblemDetails`). Setting `Authentication:Enabled=false` is permitted **only** when `ASPNETCORE_ENVIRONMENT=Development` (used automatically by `appsettings.Development.json` for local plain-HTTP debugging and local Docker). Optional JWT revocation (`Authentication:EnableTokenBlacklist=true`) uses an in-memory `IDistributedCache` by default that can be swapped for Redis or SQL Server in multi-instance deployments.
+
+### 🔍 Sample API Responses
+
+**`POST /api/v1/yarax/scan`**
+
+```json
+{
+  "isMatch": true,
+  "matches": [
+    {
+      "identifier": "AdaskoTheBeAsT_YaraX_SmokeTest_Signature",
+      "namespace": "default",
+      "tags": ["smoke"],
+      "metadata": [
+        { "identifier": "author", "type": "String", "value": "AdaskoTheBeAsT" }
+      ],
+      "patterns": [
+        { "identifier": "$marker", "matches": [{ "offset": 7, "length": 37 }] }
+      ]
+    }
+  ]
+}
+```
+
+**`GET /api/v1/yarax/rules/status`**
+
+```json
+{
+  "version": 2,
+  "ruleCount": 5081,
+  "imports": ["pe", "elf", "macho", "math", "hash"],
+  "loadedAtUtc": "2026-11-29T12:00:05.1234567+00:00",
+  "sourceDescription": "YARA Forge (Core, 20261129): /app/rules/yara-forge-core.yrxc",
+  "forgeManifest": {
+    "package": "Core",
+    "releaseTag": "20261129",
+    "compiledFileName": "yara-forge-core.yrxc",
+    "compiledSha256": "dfceb7ea0c10c70f76cc993bc5833c9224f9f724681143d5a10f016d0fee35ff",
+    "ruleCount": 5081
+  }
+}
+```
+
+---
+
+## 🐳 Docker Containers (Linux & Windows)
+
+Microsoft retired Debian base image tags starting with .NET 10/11 and publishes Ubuntu (`11.0` / `11.0-resolute`), Ubuntu Chiseled (`11.0-resolute-chiseled`), Alpine (`11.0-alpine`), and Azure Linux (`11.0-azurelinux4.0`) runtime images. Because `lib/linux-x64/libyara_x_capi.so` is compiled on Debian 12 (`GLIBC <= 2.34`), it runs across Debian 12/13, Ubuntu 22.04+, Ubuntu Chiseled, and Azure Linux.
+
+| Dockerfile | Target Base | Libc | Best For |
+| --- | --- | --- | --- |
+| `Dockerfile.chiseled` | Ubuntu Chiseled (distroless, non-root) | glibc | 🏆 **Smallest hardened Linux production image** |
+| `Dockerfile.alpine` | Alpine Linux (non-root) | musl | 🏔️ Alpine-standardized clusters |
+| `Dockerfile.debian` | Ubuntu glibc (shell + full ICU) | glibc | 🔧 Debugging / shell tooling inside container |
+| `Dockerfile` | Windows Nano Server | Windows | 🪟 Windows container hosts |
+
+```powershell
+# 🏆 Linux — Ubuntu Chiseled (distroless, non-root, glibc)
+docker build -f src/AdaskoTheBeAsT.YaraX.WebApi/Dockerfile.chiseled -t adaskothebeast/yarax-webapi:chiseled .
+docker run --rm -p 127.0.0.1:8080:8080 -e ASPNETCORE_ENVIRONMENT=Development -v /yara-rules:/app/rules:ro adaskothebeast/yarax-webapi:chiseled
+
+# 🏔️ Linux — Alpine musl (non-root)
+docker build -f src/AdaskoTheBeAsT.YaraX.WebApi/Dockerfile.alpine -t adaskothebeast/yarax-webapi:alpine .
+docker run --rm -p 127.0.0.1:8080:8080 -e ASPNETCORE_ENVIRONMENT=Development -v /yara-rules:/app/rules:ro adaskothebeast/yarax-webapi:alpine
+
+# 🔧 Linux — Ubuntu glibc (shell + full ICU)
+docker build -f src/AdaskoTheBeAsT.YaraX.WebApi/Dockerfile.debian -t adaskothebeast/yarax-webapi:debian .
+docker run --rm -p 127.0.0.1:8080:8080 -e ASPNETCORE_ENVIRONMENT=Development -v /yara-rules:/app/rules:ro adaskothebeast/yarax-webapi:debian
+
+# 🪟 Windows — Nano Server (Windows Docker engine)
+docker build -f src/AdaskoTheBeAsT.YaraX.WebApi/Dockerfile -t adaskothebeast/yarax-webapi:latest .
+docker run --rm -p 127.0.0.1:8080:8080 -e ASPNETCORE_ENVIRONMENT=Development -v C:\yara-rules:C:\app\rules:ro adaskothebeast/yarax-webapi:latest
+```
+
+> 💡 For production container runs, omit `ASPNETCORE_ENVIRONMENT=Development` (or set `Production`) and supply `AllowedHosts`, `AzureAd__TenantId`, `AzureAd__ClientId`, `AzureAd__Audience`, and TLS/reverse-proxy settings (`Https__*`, `ForwardedHeaders__*`).
+
+---
+
+## ⚙️ Configuration Reference
+
+### Hosted Worker Pool (`AddYaraXInterop`)
+
+```csharp
+builder.Services.AddYaraXInterop(options =>
+{
+    options.RulesDirectory = "rules";
+    options.WorkerCount = 4;
+    options.QueueCapacity = 128;
+    options.MaxFileBytes = 64L * 1024 * 1024;        // 64 MiB hard cap
+    options.MaxInMemoryScanBytes = 4 * 1024 * 1024;  // >4 MiB spills directly to temp spool file
+    options.MaxJsonScanBytes = 2 * 1024 * 1024;      // 2 MiB cap for JSON Base64 scan endpoint
+    options.SpoolBudgetBytes = 512L * 1024 * 1024;   // 512 MiB total concurrent temp spool budget
+    options.MaxConcurrentSpools = 32;
+    options.HotReload.Enabled = true;
+    options.HotReload.PollInterval = TimeSpan.FromSeconds(30);
+    options.YaraForge.AutoUpdate = true;
+    options.YaraForge.Package = YaraForgePackage.Core; // Core, Extended, or Full
+});
+```
+
+Inject `IYaraXScannerService` to scan `ReadOnlyMemory<byte>`, files on disk, or `Stream` instances. Streams are **never disposed** by the scanner; payloads larger than `MaxInMemoryScanBytes` are spooled directly to a temporary file under bounded admission control and deleted right after scanning.
+
+### Key `YaraXConfiguration:*` Settings
+
+| Setting (`YaraXConfiguration:*`) | Default | Description |
+| --- | --- | --- |
+| `MaxFileBytes` | `67108864` (64 MiB) | Maximum allowed payload size (up to 2 GiB). |
+| `MaxInMemoryScanBytes` | `4194304` (4 MiB) | Threshold above which streams spill to disk instead of RAM. |
+| `MaxJsonScanBytes` | `2097152` (2 MiB) | Maximum decoded payload size for `POST /api/v1/yarax/scan/bytes`. |
+| `SpoolBudgetBytes` | `536870912` (512 MiB) | Aggregate disk budget across concurrent temp spool files. |
+| `MaxConcurrentSpools` | `32` | Maximum concurrent active spool files before returning `503`. |
+| `CleanupAbandonedSpoolFilesOnStartup` | `true` | Cleans orphaned temp spool files left by crashes on startup. |
+| `HotReload:Enabled` | `true` | Enables background mounted-folder polling (`YaraXRulesMonitorHostedService`). |
+| `HotReload:PollInterval` | `00:00:30` | Interval between directory/file fingerprint checks. |
+| `HotReload:DebounceDelay` | `00:00:02` | Stabilization wait after detecting a change before calling `Reload()`. |
+| `YaraForge:AutoUpdate` | `false` | Enables built-in startup and scheduled YARA Forge downloads (`YaraForgeRuleUpdaterHostedService`). |
+| `YaraForge:AllowOnDemandSync` | `false` | Allows `POST /api/v1/yarax/rules/sync` even when scheduled `AutoUpdate` is disabled. |
+| `YaraForge:Package` | `Core` | YARA Forge rule tier: `Core`, `Extended`, or `Full`. |
+| `YaraForge:TargetDirectory` | `null` | Output directory for synced artifacts (defaults to `RulesDirectory`). |
+| `YaraForge:SyncOnStartup` | `true` | Syncs on startup when `AutoUpdate` is `true` (blocks startup only if no cached package `.yrxc` exists yet). |
+| `YaraForge:UpdateInterval` | `06:00:00` | Interval between scheduled YARA Forge update checks. |
+| `YaraForge:ReleaseTag` | `null` | Optional pinned release tag (defaults to latest release). |
+| `YaraForge:KeepSourceRuleFile` | `false` | Keeps the extracted `.yar` file alongside the compiled `.yrxc` and manifest. |
+| `YaraForge:EnforceOutboundUrlValidation` | `true` | Restricts outbound YARA Forge calls/redirects to public HTTPS GitHub hosts (SSRF protection). |
+| `YaraForge:MaxDownloadBytes` | `268435456` (256 MiB) | Maximum allowed YARA Forge archive download size. |
+
+> 📊 **Optional OpenTelemetry:** Tracing, metrics (`yarax.scans.total`, `yarax.scan.duration`, `yarax.scan.bytes`, `yarax.spool.*`), and log export are disabled by default (`OpenTelemetry:Enabled=false`). Enable with `OpenTelemetry:Enabled=true` and configure `OpenTelemetry:OtlpEndpoint` and/or `OpenTelemetry:AzureMonitorConnectionString`.
+
+---
+
+## 🔌 Typed HTTP Client & `IUploadScanner` Integration
+
+### Typed HTTP Client (`IYaraXScannerClient`)
+
+```csharp
+builder.Services.AddYaraXHttpClient(options =>
+{
+    options.Url = "https://yarax.internal.example.com";
+    options.Timeout = TimeSpan.FromSeconds(60);
+
+    // Optional Microsoft Entra ID M2M authentication (leave Enabled = false for local Development)
+    options.Authentication.Enabled = true;
+    options.Authentication.UseManagedIdentity = true;
+    options.Authentication.Scope = "api://<api-client-id>/.default";
+});
+```
+
+### Drop-In Adapter for `AdaskoTheBeAsT.FileTransfer` (`IUploadScanner`)
+
+Both `IYaraXScannerService` (in-process) and `IYaraXScannerClient` (HTTP) multi-target `net11.0;net10.0` and leave caller streams open, making integration trivial:
+
+```csharp
+public sealed class YaraXUploadScanner(IYaraXScannerService scanner) : IUploadScanner
+{
+    public long MaximumFileBytes => scanner.MaximumFileBytes;
+
+    public async Task<ScanVerdict> ScanAsync(Stream source, long length, CancellationToken cancellationToken)
+    {
+        if (length <= 0 || length > MaximumFileBytes)
+        {
+            return ScanVerdict.Incomplete;
+        }
+
+        try
+        {
+            var result = await scanner.ScanStreamAsync(source, length, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            return result.IsMatch ? ScanVerdict.Infected : ScanVerdict.Clean;
+        }
+        catch (YaraXPayloadTooLargeException)
+        {
+            return ScanVerdict.Incomplete;
+        }
+        catch (InvalidDataException)
+        {
+            return ScanVerdict.Incomplete;
+        }
+        catch (YaraXException)
+        {
+            return ScanVerdict.Unavailable;
+        }
+    }
+}
+```
+
+---
+
+## 🧱 Native Library Compatibility
+
+`AdaskoTheBeAsT.YaraX.Interop` bundles prebuilt `x64` YARA-X `1.25.0` C API binaries for Windows, Linux glibc, and Alpine musl:
+
+| Target | Path in Repo | NuGet Runtime Path | Runtime Dependencies |
+| --- | --- | --- | --- |
+| 🪟 Windows x64 | `lib/yara_x_capi.dll` | `runtimes/win-x64/native/yara_x_capi.dll` | `api-ms-win-core-synch-l1-2-0.dll`, `bcryptprimitives.dll`, `kernel32.dll`, `ntdll.dll` (Nano Server compatible) |
+| 🐧 Linux glibc x64 | `lib/linux-x64/libyara_x_capi.so` | `runtimes/linux-x64/native/libyara_x_capi.so` | `libgcc_s.so.1`, `libm.so.6`, `libc.so.6` (`GLIBC <= 2.34`, built on Debian 12 Bookworm) |
+| 🏔️ Alpine musl x64 | `lib/linux-musl-x64/libyara_x_capi.so` | `runtimes/linux-musl-x64/native/libyara_x_capi.so` | `libgcc_s.so.1`, `libc.musl-x86_64.so.1` (preinstalled in `aspnet:11.0-alpine`) |
+
+> ⚠️ **Process-Pinned Native Engine:** YARA-X embeds a process-wide `wasmtime` engine with global signal/VEH handlers, so `YaraXNativeLibrary` keeps the loaded native library process-pinned via `AdaskoTheBeAsT.Interop.Unmanaged.PinnedLibraryCache`. On Linux, `YaraXNativeLibrary` automatically detects Alpine/musl vs glibc and picks the matching `.so`.
+
+Rebuild the Linux native libraries from any YARA-X release tag via Docker:
+
+```powershell
+.\scripts\build-native-linux.ps1 -Version v1.25.0
+```
+
+---
+
+## 🛠️ Local Development
+
+```powershell
+# Clean build (all 10 projects across net10.0 & net11.0)
+dotnet build AdaskoTheBeAsT.YaraX.slnx --no-incremental
+
+# Run the full xUnit v3 + Reqnroll + Alba test suite (unit + integration)
+dotnet test --solution AdaskoTheBeAsT.YaraX.slnx
+
+# Format code (dotnet format + ReSharper cleanupcode + StyleCop layout fixers)
+.\format.ps1
+```
+
+---
+
+## 📄 License
+
+The C# adapter is licensed under MIT. The bundled YARA-X native libraries are licensed under BSD 3-Clause.
+
+| Package | NuGet License Expression | Contents |
+| --- | --- | --- |
+| `AdaskoTheBeAsT.YaraX.Contracts` | `MIT` | Original C# contracts and AOT JSON serializer context. |
+| `AdaskoTheBeAsT.YaraX.Client.Http` | `MIT` | Original C# typed HTTP client and auth/resilience handlers. |
+| `AdaskoTheBeAsT.YaraX.Interop` | `MIT AND BSD-3-Clause` | Original C# wrapper (`MIT`) + bundled YARA-X native binaries (`BSD-3-Clause`) + `THIRD-PARTY-NOTICES.txt`. |
+| `AdaskoTheBeAsT.YaraX.RuleSync` | `MIT AND BSD-3-Clause` | Standalone `.NET` CLI tool (`MIT`) + bundled YARA-X native binaries (`BSD-3-Clause`) + `THIRD-PARTY-NOTICES.txt`. |
+
+See [`LICENSE`](LICENSE) for the MIT license text covering the original C# code, and [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) for the full YARA-X BSD 3-Clause copyright notice, conditions, disclaimer, and notices for other bundled components.
+
+> **Compatibility & Non-Endorsement:** YARA-X and VirusTotal are named solely to describe compatibility. This project is an independent wrapper and is not affiliated with, sponsored by, or endorsed by VirusTotal or the YARA-X authors.

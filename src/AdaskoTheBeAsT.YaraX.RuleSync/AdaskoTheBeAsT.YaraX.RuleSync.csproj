@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>yarax-rulesync</ToolCommandName>
+    <PackageId>AdaskoTheBeAsT.YaraX.RuleSync</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.RuleSync</Title>
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
+    <Description>Standalone .NET CLI tool (yarax-rulesync, MIT) with bundled YARA-X native libraries (BSD 3-Clause) that downloads, verifies, and precompiles YARA Forge rule bundles (Core, Extended, Full) into binary .yrxc files for zero-downtime YARA-X hot reload.</Description>
+    <PackageTags>yara;yara-x;virustotal;yara-forge;dotnet-tool;cli;rulesync;security;malware</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)..\..\THIRD-PARTY-NOTICES.txt"
+          Pack="true"
+          PackagePath="\"
+          Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="3.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop\AdaskoTheBeAsT.YaraX.Interop.csproj" />
+  </ItemGroup>
+
+</Project>

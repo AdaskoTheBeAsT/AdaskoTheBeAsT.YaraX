@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>AdaskoTheBeAsT.YaraX.Contracts</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Contracts</Title>
+    <Description>AOT-friendly contracts, DTOs, YARA Forge enums and manifests, and System.Text.Json source-generated context for AdaskoTheBeAsT.YaraX.</Description>
+    <PackageTags>yara;yara-x;virustotal;yara-forge;contracts;dto;aot;security;malware</PackageTags>
+  </PropertyGroup>
+
+</Project>
