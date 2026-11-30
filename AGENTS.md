@@ -2,7 +2,7 @@
 
 ## Post-Implementation Formatting (Mandatory)
 
-After completing any code implementation or modification in this repository, you **must** invoke `./format.ps1` from the repository root (`D:\GitHub\AdaskoTheBeAsT.Yara`) before finishing the task:
+After completing any code implementation or modification in this repository, you **must** invoke `./format.ps1` from the repository root (`D:\GitHub\AdaskoTheBeAsT.YaraX`) before finishing the task:
 
 ```powershell
 .\format.ps1

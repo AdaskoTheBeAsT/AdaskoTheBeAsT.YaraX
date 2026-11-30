@@ -132,7 +132,7 @@ internal sealed class YaraXRulesMonitorHostedService(
             : SearchOption.TopDirectoryOnly;
         var ruleFiles = Directory.EnumerateFiles(resolvedDir, "*", searchOption)
             .Where(IsWatchedRuleFile)
-            .OrderBy(static path => path, StringComparer.OrdinalIgnoreCase);
+            .Order(StringComparer.OrdinalIgnoreCase);
 
         return ruleFiles.All(file => TryAppendFileStamp(sb, file)) ? sb.ToString() : null;
     }

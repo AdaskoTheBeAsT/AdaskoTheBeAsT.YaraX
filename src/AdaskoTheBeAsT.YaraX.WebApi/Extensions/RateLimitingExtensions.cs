@@ -185,9 +185,9 @@ internal static class RateLimitingExtensions
         }
 
         await TypedResults.Problem(
+                detail: "Rate limit exceeded. Retry after the interval specified in Retry-After.",
                 statusCode: StatusCodes.Status429TooManyRequests,
-                title: "Too many requests.",
-                detail: "Rate limit exceeded. Retry after the interval specified in Retry-After.")
+                title: "Too many requests.")
             .ExecuteAsync(httpContext)
             .ConfigureAwait(false);
     }

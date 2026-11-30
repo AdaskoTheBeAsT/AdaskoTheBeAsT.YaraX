@@ -19,6 +19,7 @@ public static class YaraXTelemetry
     public const string MeterName = "AdaskoTheBeAsT.YaraX";
 
     private const string OutcomeTag = "outcome";
+    private const string ScanBytesTag = "yarax.scan.bytes";
 
     private static readonly string InstrumentVersion =
         typeof(YaraXTelemetry).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
@@ -41,7 +42,7 @@ public static class YaraXTelemetry
         description: "Duration of YARA-X scan operations in milliseconds.");
 
     internal static readonly Histogram<long> ScanBytes = Meter.CreateHistogram<long>(
-        name: "yarax.scan.bytes",
+        name: ScanBytesTag,
         unit: "By",
         description: "Size of scanned payloads in bytes.");
 
@@ -109,7 +110,7 @@ public static class YaraXTelemetry
         activity.SetTag("yarax.rules.version", rulesVersion);
         if (expectedBytes.HasValue)
         {
-            activity.SetTag("yarax.scan.bytes", expectedBytes.Value);
+            activity.SetTag(ScanBytesTag, expectedBytes.Value);
         }
 
         return activity;
@@ -125,7 +126,7 @@ public static class YaraXTelemetry
         var scanOutcome = isMatch ? "match" : "clean";
         if (activity is not null)
         {
-            activity.SetTag("yarax.scan.bytes", scannedBytes);
+            activity.SetTag(ScanBytesTag, scannedBytes);
             activity.SetTag("yarax.scan.is_match", isMatch);
             activity.SetTag("yarax.scan.match_count", matchCount);
             activity.SetTag("yarax.scan.timeout", value: false);
@@ -157,7 +158,7 @@ public static class YaraXTelemetry
         {
             if (scannedBytes.HasValue)
             {
-                activity.SetTag("yarax.scan.bytes", scannedBytes.Value);
+                activity.SetTag(ScanBytesTag, scannedBytes.Value);
             }
 
             activity.SetTag("yarax.scan.timeout", isTimeout);

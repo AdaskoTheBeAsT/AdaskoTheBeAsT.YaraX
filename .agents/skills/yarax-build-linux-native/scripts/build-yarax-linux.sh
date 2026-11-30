@@ -25,7 +25,7 @@ Options:
 EOF
 }
 
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
     case "$1" in
         --version) VERSION="$2"; shift 2 ;;
         --output-root) OUTPUT_ROOT="$2"; shift 2 ;;
@@ -40,7 +40,7 @@ while [ $# -gt 0 ]; do
 done
 
 DOCKER_OS="$(docker info --format '{{.OSType}}')"
-if [ "$DOCKER_OS" != "linux" ]; then
+if [[ "$DOCKER_OS" != "linux" ]]; then
     echo "ERROR: Docker must be running in Linux container mode (detected: '$DOCKER_OS')." >&2
     exit 1
 fi
@@ -50,13 +50,13 @@ OUTPUT_ROOT="$(cd "$OUTPUT_ROOT" && pwd)"
 
 TEMP_ARCHIVE=""
 cleanup() {
-    if [ -n "$TEMP_ARCHIVE" ] && [ -f "$TEMP_ARCHIVE" ]; then
+    if [[ -n "$TEMP_ARCHIVE" && -f "$TEMP_ARCHIVE" ]]; then
         rm -f "$TEMP_ARCHIVE"
     fi
 }
 trap cleanup EXIT
 
-if [ -n "$YARAX_REPO" ]; then
+if [[ -n "$YARAX_REPO" ]]; then
     YARAX_REPO="$(cd "$YARAX_REPO" && pwd)"
     TEMP_ARCHIVE="$(mktemp "/tmp/yara-x-${VERSION}-XXXXXX.tar")"
     echo "==> Exporting yara-x '$VERSION' archive from $YARAX_REPO..."
@@ -70,14 +70,14 @@ for RID in "${RID_LIST[@]}"; do
     mkdir -p "$OUT_DIR"
 
     DOCKER_ARGS=(run --rm -v "${OUT_DIR}:/out")
-    if [ -n "$TEMP_ARCHIVE" ]; then
+    if [[ -n "$TEMP_ARCHIVE" ]]; then
         DOCKER_ARGS+=(-v "${TEMP_ARCHIVE}:/src/yara-x.tar:ro")
         SOURCE_PREP="mkdir -p /work && tar -xf /src/yara-x.tar -C /work"
     else
         SOURCE_PREP="git clone --depth 1 --branch '${VERSION}' https://github.com/VirusTotal/yara-x.git /work"
     fi
 
-    if [ "$RID" = "linux-x64" ]; then
+    if [[ "$RID" == "linux-x64" ]]; then
         IMAGE="$DEBIAN_IMAGE"
         BUILD_SCRIPT=$(cat <<EOF
 set -eux
@@ -119,10 +119,10 @@ fi
 cp "\$SO" /out/libyara_x_capi.so
 EOF
 )
-    elif [ "$RID" = "linux-musl-x64" ]; then
+    elif [[ "$RID" == "linux-musl-x64" ]]; then
         IMAGE="$ALPINE_IMAGE"
         APK_PACKAGES="gcc musl-dev binutils"
-        if [ -z "$TEMP_ARCHIVE" ]; then
+        if [[ -z "$TEMP_ARCHIVE" ]]; then
             APK_PACKAGES="git ${APK_PACKAGES}"
         fi
         BUILD_SCRIPT=$(cat <<EOF

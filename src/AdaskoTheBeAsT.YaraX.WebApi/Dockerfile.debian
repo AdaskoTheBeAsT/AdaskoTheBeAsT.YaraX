@@ -43,7 +43,7 @@ WORKDIR /app
 COPY --from=build /out/ /app/
 
 RUN mkdir -p /app/rules /app/temp \
-    && chown -R ${APP_UID}:${APP_UID} /app/rules /app/temp
+    && chown -R "${APP_UID}:${APP_UID}" /app/rules /app/temp
 
 USER ${APP_UID}
 

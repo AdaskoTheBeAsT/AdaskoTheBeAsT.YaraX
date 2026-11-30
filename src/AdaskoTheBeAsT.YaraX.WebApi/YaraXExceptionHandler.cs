@@ -76,7 +76,7 @@ internal sealed class YaraXExceptionHandler(
             }
         }
 
-        await TypedResults.Problem(statusCode: statusCode, title: title, detail: detail)
+        await TypedResults.Problem(detail: detail, statusCode: statusCode, title: title)
             .ExecuteAsync(httpContext)
             .ConfigureAwait(false);
         return true;

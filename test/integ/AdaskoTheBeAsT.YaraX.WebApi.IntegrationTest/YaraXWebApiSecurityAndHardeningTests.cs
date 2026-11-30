@@ -308,13 +308,13 @@ public sealed class YaraXWebApiSecurityAndHardeningTests
             s.StatusCodeShouldBeOk();
         });
         var headers = rulesResponse.Context.Response.Headers;
-        headers["X-Content-Type-Options"].ToString().Should().Be("nosniff");
-        headers["X-Frame-Options"].ToString().Should().Be("DENY");
+        headers.XContentTypeOptions.ToString().Should().Be("nosniff");
+        headers.XFrameOptions.ToString().Should().Be("DENY");
         headers["Referrer-Policy"].ToString().Should().Be("no-referrer");
-        headers["Content-Security-Policy"].ToString().Should().Contain("default-src 'none'");
+        headers.ContentSecurityPolicy.ToString().Should().Contain("default-src 'none'");
         headers["Cross-Origin-Resource-Policy"].ToString().Should().Be("same-origin");
-        headers["Cache-Control"].ToString().Should().Be("no-store");
-        headers["Pragma"].ToString().Should().Be("no-cache");
+        headers.CacheControl.ToString().Should().Be("no-store");
+        headers.Pragma.ToString().Should().Be("no-cache");
         headers["X-Correlation-ID"].ToString().Should().Be("corr-123.abc_9");
         headers.Should().NotContainKey("Server");
         headers.Should().NotContainKey("Strict-Transport-Security");

@@ -12,6 +12,11 @@ namespace AdaskoTheBeAsT.YaraX.RuleSync;
 
 internal static class Program
 {
+    private static readonly HttpClient NotifyHttpClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(30),
+    };
+
 #pragma warning disable CC0061 // C# application entry point must be named Main.
     public static Task<int> Main(string[] args) => RunAsync(args);
 #pragma warning restore CC0061
@@ -127,12 +132,8 @@ internal static class Program
         string notifyUrl,
         CancellationToken cancellationToken)
     {
-        using var httpClient = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(30),
-        };
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(notifyUrl, UriKind.Absolute));
-        using var response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using var response = await NotifyHttpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         await WriteLineAsync(
                 output,

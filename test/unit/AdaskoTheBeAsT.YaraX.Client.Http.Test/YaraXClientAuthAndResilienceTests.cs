@@ -14,6 +14,8 @@ using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Xunit;
 
+#pragma warning disable IDISP014 // Unit tests construct isolated HttpClient instances with per-test stub handlers.
+
 namespace AdaskoTheBeAsT.YaraX.Client.Http.Test;
 
 public sealed class YaraXClientAuthAndResilienceTests

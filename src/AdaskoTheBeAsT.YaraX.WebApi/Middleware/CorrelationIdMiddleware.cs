@@ -22,6 +22,12 @@ internal sealed partial class CorrelationIdMiddleware(
     private readonly ILogger<CorrelationIdMiddleware> _logger =
         logger ?? throw new ArgumentNullException(nameof(logger));
 
+    [GeneratedRegex(
+        "^[A-Za-z0-9._-]{1,64}$",
+        RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
+        matchTimeoutMilliseconds: 500)]
+    private static partial Regex CorrelationIdPattern { get; }
+
     public static string ResolveSafeCorrelationId(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -54,7 +60,7 @@ internal sealed partial class CorrelationIdMiddleware(
     public static bool IsValidCorrelationId(string? value) =>
         !string.IsNullOrWhiteSpace(value)
         && value.Length <= 64
-        && CorrelationIdPattern().IsMatch(value);
+        && CorrelationIdPattern.IsMatch(value);
 
     public async Task InvokeAsync(HttpContext context)
     {
@@ -87,10 +93,4 @@ internal sealed partial class CorrelationIdMiddleware(
 
         await _next(context).ConfigureAwait(false);
     }
-
-    [GeneratedRegex(
-        "^[A-Za-z0-9._-]{1,64}$",
-        RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: 500)]
-    private static partial Regex CorrelationIdPattern();
 }

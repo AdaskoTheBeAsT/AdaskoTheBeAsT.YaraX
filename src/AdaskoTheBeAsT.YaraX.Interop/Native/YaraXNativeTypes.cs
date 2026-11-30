@@ -47,51 +47,51 @@ internal delegate void YrxSlowestRulesCallback(
     nint userData);
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativeYrxBuffer
+internal readonly struct NativeYrxBuffer
 {
-    public nint Data;
-    public nuint Length;
+    public readonly nint Data;
+    public readonly nuint Length;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativeYrxMatch
+internal readonly struct NativeYrxMatch
 {
-    public nuint Offset;
-    public nuint Length;
-    public short XorKey;
+    public readonly nuint Offset;
+    public readonly nuint Length;
+    public readonly short XorKey;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativeYrxMetadataBytes
+internal readonly struct NativeYrxMetadataBytes
 {
-    public nuint Length;
-    public nint Data;
+    public readonly nuint Length;
+    public readonly nint Data;
 }
 
 [StructLayout(LayoutKind.Explicit)]
-internal struct NativeYrxMetadataValue
+internal readonly struct NativeYrxMetadataValue
 {
     [FieldOffset(0)]
-    public long Int64Value;
+    public readonly long Int64Value;
 
     [FieldOffset(0)]
-    public double Float64Value;
+    public readonly double Float64Value;
 
     [FieldOffset(0)]
-    public byte BooleanValue;
+    public readonly byte BooleanValue;
 
     [FieldOffset(0)]
-    public nint StringPtr;
+    public readonly nint StringPtr;
 
     [FieldOffset(0)]
-    public NativeYrxMetadataBytes BytesValue;
+    public readonly NativeYrxMetadataBytes BytesValue;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativeYrxMetadata
+internal readonly struct NativeYrxMetadata
 {
-    public nint IdentifierPtr;
-    public YaraXMetadataType ValueType;
-    public NativeYrxMetadataValue Value;
+    public readonly nint IdentifierPtr;
+    public readonly YaraXMetadataType ValueType;
+    public readonly NativeYrxMetadataValue Value;
 }
 #pragma warning restore MA0048

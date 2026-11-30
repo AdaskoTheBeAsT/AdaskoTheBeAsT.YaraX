@@ -263,8 +263,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
 
         // When Content-Length is already known to exceed the in-memory cap, stream directly
         // to the temp spool file from byte 0 to avoid LOH doubling and double copying.
-        if (expectedLength.HasValue
-            && expectedLength.Value > inMemoryLimit)
+        if (expectedLength > inMemoryLimit)
         {
             var directPath = await ReadDirectlyToSpoolFileAsync(
                     source,
@@ -409,6 +408,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
         }
     }
 
+#pragma warning disable S107 // Internal streaming helper passes chunk and spool state explicitly to avoid per-chunk allocations.
     private static async Task<(string? TempFilePath, FileStream? TempFile)> WriteChunkAsync(
         MemoryStream memory,
         string? tempFilePath,
@@ -439,6 +439,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
         await tempFile.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
         return (tempFilePath, tempFile);
     }
+#pragma warning restore S107
 
     private static void EnsureWithinLimits(
         long totalRead,

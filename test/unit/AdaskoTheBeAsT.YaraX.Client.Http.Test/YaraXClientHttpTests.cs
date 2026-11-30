@@ -14,6 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
 
+#pragma warning disable IDISP014 // Unit tests construct isolated HttpClient instances with per-test handlers or BaseAddress.
+
 namespace AdaskoTheBeAsT.YaraX.Client.Http.Test;
 
 public sealed class YaraXClientHttpTests
