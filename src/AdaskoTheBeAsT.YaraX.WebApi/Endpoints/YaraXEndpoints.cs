@@ -155,10 +155,10 @@ public static class YaraXEndpoints
         if (!options.Value.YaraForge.IsSyncEnabled)
         {
             return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "YARA Forge sync is disabled.",
                 detail:
-                "Enable YaraXConfiguration:YaraForge:AutoUpdate or YaraXConfiguration:YaraForge:AllowOnDemandSync to run on-demand sync via HTTP.");
+                "Enable YaraXConfiguration:YaraForge:AutoUpdate or YaraXConfiguration:YaraForge:AllowOnDemandSync to run on-demand sync via HTTP.",
+                statusCode: StatusCodes.Status409Conflict,
+                title: "YARA Forge sync is disabled.");
         }
 
         YaraForgePackage? parsedPackage = null;
@@ -168,9 +168,9 @@ public static class YaraXEndpoints
                 || !Enum.IsDefined(value))
             {
                 return TypedResults.Problem(
+                    detail: "Allowed values are Core, Extended, or Full.",
                     statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid YARA Forge package.",
-                    detail: "Allowed values are Core, Extended, or Full.");
+                    title: "Invalid YARA Forge package.");
             }
 
             parsedPackage = value;
@@ -183,9 +183,9 @@ public static class YaraXEndpoints
             if (!YaraForgeRuleSyncService.IsValidReleaseTag(trimmedTag))
             {
                 return TypedResults.Problem(
+                    detail: "Release tag must be 1 to 64 characters using only letters, digits, '.', '_', or '-'.",
                     statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid release tag.",
-                    detail: "Release tag must be 1 to 64 characters using only letters, digits, '.', '_', or '-'.");
+                    title: "Invalid release tag.");
             }
 
             validatedTag = trimmedTag;
@@ -204,6 +204,7 @@ public static class YaraXEndpoints
         return TypedResults.Ok(result);
     }
 
+#pragma warning disable S107 // Minimal API endpoint handler binds DI services and optional query parameters directly.
     private static async Task<Results<Ok<YaraXScanResult>, ProblemHttpResult>> HandleScanStreamAsync(
         HttpRequest request,
         IYaraXScannerService scanner,
@@ -238,6 +239,7 @@ public static class YaraXEndpoints
             .ConfigureAwait(false);
         return TypedResults.Ok(result);
     }
+#pragma warning restore S107
 
     private static async Task<Results<Ok<YaraXScanResult>, ProblemHttpResult>> HandleScanBytesAsync(
         YaraXScanBytesRequest request,
@@ -250,10 +252,10 @@ public static class YaraXEndpoints
         if (request.Data.LongLength > maxJsonBytes)
         {
             return TypedResults.Problem(
-                statusCode: StatusCodes.Status413PayloadTooLarge,
-                title: "Payload too large.",
                 detail:
-                "JSON scan payload exceeds MaxJsonScanBytes. Use POST /api/v1/yarax/scan with application/octet-stream for larger payloads.");
+                "JSON scan payload exceeds MaxJsonScanBytes. Use POST /api/v1/yarax/scan with application/octet-stream for larger payloads.",
+                statusCode: StatusCodes.Status413PayloadTooLarge,
+                title: "Payload too large.");
         }
 
         var validationError = ValidateScanOptions(request.Options, config);
@@ -288,10 +290,10 @@ public static class YaraXEndpoints
                 || options.TimeoutSeconds.Value > maxTimeout)
             {
                 return TypedResults.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid scan options.",
                     detail:
-                    "Requested timeoutSeconds must be positive and within the server-configured scan timeout ceiling.");
+                    "Requested timeoutSeconds must be positive and within the server-configured scan timeout ceiling.",
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Invalid scan options.");
             }
         }
 
@@ -304,10 +306,10 @@ public static class YaraXEndpoints
                 || options.MaxMatchesPerPattern.Value > maxMatchesCeiling)
             {
                 return TypedResults.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid scan options.",
                     detail:
-                    "Requested maxMatchesPerPattern must be positive and within the server-configured match ceiling.");
+                    "Requested maxMatchesPerPattern must be positive and within the server-configured match ceiling.",
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Invalid scan options.");
             }
         }
 

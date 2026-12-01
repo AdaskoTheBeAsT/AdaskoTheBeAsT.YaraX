@@ -62,9 +62,9 @@ internal sealed class GlobalFallbackExceptionHandler(
         }
 
         await TypedResults.Problem(
+                detail: "An internal error prevented the request from completing.",
                 statusCode: StatusCodes.Status500InternalServerError,
-                title: "An unexpected error occurred.",
-                detail: "An internal error prevented the request from completing.")
+                title: "An unexpected error occurred.")
             .ExecuteAsync(httpContext)
             .ConfigureAwait(false);
         return true;

@@ -8,10 +8,6 @@ internal sealed class YaraXRulesSnapshot
 {
     private readonly Lock _infoGate = new();
 
-#pragma warning disable IDISP008 // YaraXRulesSnapshot owns the compiled YaraXRules lifetime until its reference count reaches zero.
-    private readonly YaraXRules _rules;
-#pragma warning restore IDISP008
-
     private YaraXRulesInfo? _rulesInfo;
     private int _refCount = 1;
 
@@ -26,7 +22,7 @@ internal sealed class YaraXRulesSnapshot
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceDescription);
 
         Version = version;
-        _rules = rules;
+        Rules = rules;
         LoadedAtUtc = loadedAtUtc;
         SourceDescription = sourceDescription;
         ForgeManifest = forgeManifest;
@@ -43,7 +39,9 @@ internal sealed class YaraXRulesSnapshot
 
     public long Version { get; }
 
-    public YaraXRules Rules => _rules;
+#pragma warning disable IDISP008 // YaraXRulesSnapshot owns the compiled YaraXRules lifetime until its reference count reaches zero.
+    public YaraXRules Rules { get; }
+#pragma warning restore IDISP008
 
     public DateTimeOffset LoadedAtUtc { get; }
 
@@ -75,7 +73,7 @@ internal sealed class YaraXRulesSnapshot
         if (Interlocked.Decrement(ref _refCount) == 0)
         {
 #pragma warning disable IDISP007 // YaraXRulesSnapshot takes sole ownership of the compiled YaraXRules lifetime.
-            _rules.Dispose();
+            Rules.Dispose();
 #pragma warning restore IDISP007
         }
     }
@@ -95,7 +93,7 @@ internal sealed class YaraXRulesSnapshot
                 return _rulesInfo;
             }
 
-            var rawInfo = _rules.GetInfo();
+            var rawInfo = Rules.GetInfo();
             _rulesInfo = rawInfo with
             {
                 Version = Version,

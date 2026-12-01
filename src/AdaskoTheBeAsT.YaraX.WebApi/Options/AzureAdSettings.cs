@@ -10,6 +10,8 @@ public sealed class AzureAdSettings
 
     public const string DefaultInstance = "https://login.microsoftonline.com/";
 
+    private const string DefaultAdminClaim = "YaraX.Admin";
+
     [SuppressMessage(
         "Design",
         "CA1056:URI-like properties should not be strings",
@@ -42,13 +44,13 @@ public sealed class AzureAdSettings
 
     public TimeSpan ClockSkew { get; set; } = TimeSpan.FromMinutes(2);
 
-    public IList<string> ScanRoles { get; set; } = ["YaraX.Scan", "YaraX.Admin"];
+    public IList<string> ScanRoles { get; set; } = ["YaraX.Scan", DefaultAdminClaim];
 
-    public IList<string> AdminRoles { get; set; } = ["YaraX.Admin"];
+    public IList<string> AdminRoles { get; set; } = [DefaultAdminClaim];
 
-    public IList<string> ScanScopes { get; set; } = ["YaraX.Scan", "YaraX.Admin"];
+    public IList<string> ScanScopes { get; set; } = ["YaraX.Scan", DefaultAdminClaim];
 
-    public IList<string> AdminScopes { get; set; } = ["YaraX.Admin"];
+    public IList<string> AdminScopes { get; set; } = [DefaultAdminClaim];
 
     public IList<string> AllowedClientIds { get; } = [];
 }

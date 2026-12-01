@@ -14,6 +14,8 @@ using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Xunit;
 
+#pragma warning disable IDISP014 // Unit tests construct isolated HttpClient instances with per-test stub handlers.
+
 namespace AdaskoTheBeAsT.YaraX.Client.Http.Test;
 
 public sealed class YaraXClientAuthAndResilienceTests
@@ -296,6 +298,38 @@ public sealed class YaraXClientAuthAndResilienceTests
         Func<Task> nonHttpsAct = async () =>
             await providerNonHttps.GetAccessTokenAsync(cancellationToken: TestContext.Current.CancellationToken);
         await nonHttpsAct.Should().ThrowAsync<InvalidOperationException>().WithMessage("*HTTPS*");
+
+        var missingCredentials = new YaraXClientOptions
+        {
+            Authentication =
+            {
+                Enabled = true,
+                Scope = "api://yarax/.default",
+            },
+        };
+        using var providerMissingCreds = new YaraXEntraTokenProvider(new StaticOptionsMonitor(missingCredentials));
+        Func<Task> missingCredsAct = async () =>
+            await providerMissingCreds.GetAccessTokenAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await missingCredsAct.Should().ThrowAsync<InvalidOperationException>().WithMessage("*TenantId*");
+
+        // Double-dispose is idempotent
+#pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose.
+        providerMissingCreds.Dispose();
+        providerMissingCreds.Dispose();
+#pragma warning restore IDISP016, IDISP017
+
+        // BuildMsalClient constructs a confidential client when credentials and HTTPS instance are valid
+        var validMsal = YaraXEntraTokenProvider.BuildMsalClient(
+            new YaraXClientAuthenticationOptions
+            {
+                Enabled = true,
+                Instance = "https://login.microsoftonline.com/",
+                TenantId = "00000000-0000-0000-0000-000000000001",
+                ClientId = "00000000-0000-0000-0000-000000000002",
+                ClientSecret = "test-secret",
+                Scope = "api://yarax/.default",
+            });
+        validMsal.Should().NotBeNull();
     }
 
     private static HttpResponseMessage CreateRulesOkResponse() =>

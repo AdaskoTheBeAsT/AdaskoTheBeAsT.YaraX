@@ -71,6 +71,34 @@ internal sealed class YaraXEntraTokenProvider(
         _gate.Dispose();
     }
 
+    internal static IConfidentialClientApplication BuildMsalClient(YaraXClientAuthenticationOptions auth)
+    {
+        if (string.IsNullOrWhiteSpace(auth.TenantId)
+            || string.IsNullOrWhiteSpace(auth.ClientId)
+            || string.IsNullOrWhiteSpace(auth.ClientSecret))
+        {
+            throw new InvalidOperationException(
+                "YaraXClient Authentication requires TenantId, ClientId, and ClientSecret when neither UseManagedIdentity, Credential, nor AccessTokenProvider is configured.");
+        }
+
+        var instance = string.IsNullOrWhiteSpace(auth.Instance)
+            ? YaraXClientAuthenticationOptions.DefaultInstance
+            : auth.Instance.Trim();
+        var authority = $"{instance.TrimEnd('/')}/{auth.TenantId.Trim()}";
+        if (!Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri)
+            || !string.Equals(authorityUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "YaraXClient Authentication:Instance must form a valid HTTPS authority URI.");
+        }
+
+        return ConfidentialClientApplicationBuilder
+            .Create(auth.ClientId.Trim())
+            .WithClientSecret(auth.ClientSecret)
+            .WithAuthority(authorityUri)
+            .Build();
+    }
+
     private static async ValueTask<string> AcquireFromDelegateAsync(
         Func<CancellationToken, ValueTask<string>> provider,
         CancellationToken cancellationToken)
@@ -117,34 +145,6 @@ internal sealed class YaraXEntraTokenProvider(
             auth.ClientId.Trim(),
             auth.ManagedIdentityClientId?.Trim() ?? string.Empty,
             scope);
-
-    private static IConfidentialClientApplication BuildMsalClient(YaraXClientAuthenticationOptions auth)
-    {
-        if (string.IsNullOrWhiteSpace(auth.TenantId)
-            || string.IsNullOrWhiteSpace(auth.ClientId)
-            || string.IsNullOrWhiteSpace(auth.ClientSecret))
-        {
-            throw new InvalidOperationException(
-                "YaraXClient Authentication requires TenantId, ClientId, and ClientSecret when neither UseManagedIdentity, Credential, nor AccessTokenProvider is configured.");
-        }
-
-        var instance = string.IsNullOrWhiteSpace(auth.Instance)
-            ? YaraXClientAuthenticationOptions.DefaultInstance
-            : auth.Instance.Trim();
-        var authority = $"{instance.TrimEnd('/')}/{auth.TenantId.Trim()}";
-        if (!Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri)
-            || !string.Equals(authorityUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                "YaraXClient Authentication:Instance must form a valid HTTPS authority URI.");
-        }
-
-        return ConfidentialClientApplicationBuilder
-            .Create(auth.ClientId.Trim())
-            .WithClientSecret(auth.ClientSecret)
-            .WithAuthority(authorityUri)
-            .Build();
-    }
 
     private async Task<string> AcquireAndCacheTokenAsync(
         YaraXClientAuthenticationOptions auth,

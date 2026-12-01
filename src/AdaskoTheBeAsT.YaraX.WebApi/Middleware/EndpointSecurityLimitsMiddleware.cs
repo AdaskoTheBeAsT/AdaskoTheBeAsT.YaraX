@@ -74,8 +74,7 @@ internal sealed class EndpointSecurityLimitsMiddleware(
                 bodySizeFeature.MaxRequestBodySize = maxBodyBytes;
             }
 
-            if (context.Request.ContentLength.HasValue
-                && context.Request.ContentLength.Value > maxBodyBytes)
+            if (context.Request.ContentLength > maxBodyBytes)
             {
                 var detail = bodyLimitMetadata.Kind == YaraXEndpointBodyLimitKind.JsonScan
                     ? "JSON scan payload exceeds MaxJsonScanBytes. Use POST /api/v1/yarax/scan with application/octet-stream for larger payloads."
@@ -141,7 +140,7 @@ internal sealed class EndpointSecurityLimitsMiddleware(
             }
         }
 
-        await TypedResults.Problem(statusCode: statusCode, title: title, detail: detail)
+        await TypedResults.Problem(detail: detail, statusCode: statusCode, title: title)
             .ExecuteAsync(context)
             .ConfigureAwait(false);
     }

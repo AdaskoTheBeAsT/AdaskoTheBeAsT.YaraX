@@ -44,6 +44,7 @@ public sealed class YaraForgeOutboundValidationHandler : DelegatingHandler
         _maxRedirects = maxRedirects;
     }
 
+#pragma warning disable S3776 // Comprehensive IPv4/IPv6 SSRF range checks are kept flat for clarity.
     internal static bool IsBlockedIpAddress(IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
@@ -106,13 +107,13 @@ public sealed class YaraForgeOutboundValidationHandler : DelegatingHandler
 
         return true;
     }
+#pragma warning restore S3776
 
     internal async Task ValidateUriAsync(
         Uri? uri,
         CancellationToken cancellationToken)
     {
-        if (uri is null
-            || !uri.IsAbsoluteUri)
+        if (uri?.IsAbsoluteUri != true)
         {
             throw new InvalidOperationException("Outbound YARA Forge request URI must be an absolute HTTPS URI.");
         }

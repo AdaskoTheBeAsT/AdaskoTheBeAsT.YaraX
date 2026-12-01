@@ -89,6 +89,7 @@ internal sealed record RuleSyncCliOptions
 
     private sealed class CliOptionSet
     {
+#pragma warning disable S107 // Internal CLI option container binds all 10 System.CommandLine options.
         private CliOptionSet(
             Option<YaraForgePackage> package,
             Option<string> output,
@@ -112,6 +113,7 @@ internal sealed record RuleSyncCliOptions
             NotifyUrl = notifyUrl;
             ApiBaseUrl = apiBaseUrl;
         }
+#pragma warning restore S107
 
         public Option<YaraForgePackage> Package { get; }
 

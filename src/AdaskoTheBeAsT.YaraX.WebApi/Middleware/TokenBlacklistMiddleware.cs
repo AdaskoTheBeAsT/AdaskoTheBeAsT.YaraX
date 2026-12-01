@@ -87,9 +87,9 @@ internal sealed class TokenBlacklistMiddleware(
         }
 
         await TypedResults.Problem(
+                detail: "The access token has been revoked.",
                 statusCode: StatusCodes.Status401Unauthorized,
-                title: "Unauthorized.",
-                detail: "The access token has been revoked.")
+                title: "Unauthorized.")
             .ExecuteAsync(context)
             .ConfigureAwait(false);
     }

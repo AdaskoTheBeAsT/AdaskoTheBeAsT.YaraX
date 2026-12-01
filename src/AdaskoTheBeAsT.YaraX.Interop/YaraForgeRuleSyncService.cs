@@ -75,6 +75,12 @@ public sealed partial class YaraForgeRuleSyncService
         _httpClient = httpClient;
     }
 
+    [GeneratedRegex(
+        "^[A-Za-z0-9._-]{1,64}$",
+        RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex ReleaseTagPattern { get; }
+
     public static string GetPackageSlug(YaraForgePackage package) =>
         package switch
         {
@@ -100,7 +106,7 @@ public sealed partial class YaraForgeRuleSyncService
 
         var trimmed = releaseTag.Trim();
         return trimmed is not "." and not ".."
-               && ReleaseTagPattern().IsMatch(trimmed);
+               && ReleaseTagPattern.IsMatch(trimmed);
     }
 
     public static IReadOnlyCollection<string> BuildEffectiveAllowedHosts(YaraForgeOptions options)
@@ -210,12 +216,6 @@ public sealed partial class YaraForgeRuleSyncService
         return trimmed.ToLowerInvariant();
     }
 
-    [GeneratedRegex(
-        "^[A-Za-z0-9._-]{1,64}$",
-        RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: 1000)]
-    private static partial Regex ReleaseTagPattern();
-
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
@@ -226,6 +226,7 @@ public sealed partial class YaraForgeRuleSyncService
         HttpMessageHandler? httpMessageHandler)
     {
         HttpClient client;
+#pragma warning disable IDISP014 // Singleton service owns one HttpClient configured with SocketsHttpHandler.PooledConnectionLifetime or a caller-provided handler.
         if (httpMessageHandler is not null)
         {
             client = new HttpClient(httpMessageHandler, disposeHandler: false);
@@ -243,6 +244,7 @@ public sealed partial class YaraForgeRuleSyncService
                 throw;
             }
         }
+#pragma warning restore IDISP014
 
         client.Timeout = configuration.YaraForge.HttpTimeout > TimeSpan.Zero
             ? configuration.YaraForge.HttpTimeout
@@ -489,7 +491,7 @@ public sealed partial class YaraForgeRuleSyncService
         var manifestPath = Path.Combine(targetDirectory, YaraForgeOptions.ManifestFileName);
         var tempPath = Path.Combine(
             targetDirectory,
-            string.Create(CultureInfo.InvariantCulture, $".yara-forge-manifest-{Guid.NewGuid():N}.json.tmp"));
+            $".yara-forge-manifest-{Guid.NewGuid():N}.json.tmp");
         try
         {
             var json = JsonSerializer.SerializeToUtf8Bytes(
@@ -521,7 +523,7 @@ public sealed partial class YaraForgeRuleSyncService
         var finalPath = Path.Combine(targetDirectory, sourceFileName);
         var tempPath = Path.Combine(
             targetDirectory,
-            string.Create(CultureInfo.InvariantCulture, $".yara-forge-source-{Guid.NewGuid():N}.yar.tmp"));
+            $".yara-forge-source-{Guid.NewGuid():N}.yar.tmp");
         try
         {
             await File.WriteAllTextAsync(
@@ -571,7 +573,7 @@ public sealed partial class YaraForgeRuleSyncService
         string extension) =>
         Path.Combine(
             targetDirectory,
-            string.Create(CultureInfo.InvariantCulture, $".yara-forge-{Guid.NewGuid():N}.{extension}.tmp"));
+            $".yara-forge-{Guid.NewGuid():N}.{extension}.tmp");
 
     private static async Task<YaraForgeManifest> PersistArtifactsAndManifestAsync(
         PublishContext context,
@@ -660,26 +662,23 @@ public sealed partial class YaraForgeRuleSyncService
                 reloadProvider,
                 cancellationToken)
             .ConfigureAwait(false);
-        if (upToDateResult is not null)
-        {
-            return upToDateResult;
-        }
-
-        return await DownloadCompileAndPublishAsync(
-                new PublishContext(
-                    package,
-                    targetDirectory,
-                    release.TagName,
-                    asset,
-                    expectedAssetSha256,
-                    compiledFileName,
-                    finalCompiledPath,
-                    keepSourceFile,
-                    reloadProvider),
-                cancellationToken)
-            .ConfigureAwait(false);
+        return upToDateResult
+               ?? await DownloadCompileAndPublishAsync(
+                       new PublishContext(
+                           package,
+                           targetDirectory,
+                           release.TagName,
+                           asset,
+                           expectedAssetSha256,
+                           compiledFileName,
+                           finalCompiledPath,
+                           keepSourceFile,
+                           reloadProvider),
+                       cancellationToken)
+                   .ConfigureAwait(false);
     }
 
+#pragma warning disable S107 // Internal helper receives resolved release and file state explicitly.
     private async Task<YaraForgeSyncResult?> TryBuildUpToDateResultAsync(
         YaraForgePackage package,
         string targetDirectory,
@@ -735,6 +734,7 @@ public sealed partial class YaraForgeRuleSyncService
                 : $"YARA Forge {package} ({releaseTag}) is already up to date.",
         };
     }
+#pragma warning restore S107
 
     private bool ReloadProviderIfOutOfSync(
         bool reloadProvider,

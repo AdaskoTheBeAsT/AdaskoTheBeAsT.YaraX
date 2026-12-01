@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using AdaskoTheBeAsT.Interop.Unmanaged;
@@ -12,8 +11,6 @@ namespace AdaskoTheBeAsT.YaraX.Interop.Native;
 #pragma warning disable IDISP006 // Process-pinned native library retained in PinnedLibraryCache because YARA-X embeds a process-wide wasmtime engine.
 internal sealed class YaraXNativeApi
 {
-    private readonly UnmanagedLibrary _library;
-
     [SuppressMessage(
         "Design",
         "MA0051:Method is too long",
@@ -25,7 +22,7 @@ internal sealed class YaraXNativeApi
         ArgumentNullException.ThrowIfNull(library);
         ArgumentException.ThrowIfNullOrWhiteSpace(loadedPath);
 
-        _library = library;
+        Library = library;
         LoadedPath = loadedPath;
 
         LastError = library.GetRequiredUnmanagedFunction<YrxLastErrorDelegate>("yrx_last_error");
@@ -410,7 +407,7 @@ internal sealed class YaraXNativeApi
 
     public string LoadedPath { get; }
 
-    public UnmanagedLibrary Library => _library;
+    public UnmanagedLibrary Library { get; }
 
     public YrxLastErrorDelegate LastError { get; }
 
@@ -596,12 +593,8 @@ internal sealed class YaraXNativeApi
 
         var nativeMessage = GetLastErrorMessage();
         var message = string.IsNullOrWhiteSpace(nativeMessage)
-            ? string.Create(
-                CultureInfo.InvariantCulture,
-                $"YARA-X operation '{operation}' failed with status {result}.")
-            : string.Create(
-                CultureInfo.InvariantCulture,
-                $"YARA-X operation '{operation}' failed with status {result}: {nativeMessage}");
+            ? $"YARA-X operation '{operation}' failed with status {result}."
+            : $"YARA-X operation '{operation}' failed with status {result}: {nativeMessage}";
 
         if (result == YaraXResultCode.ScanTimeout)
         {

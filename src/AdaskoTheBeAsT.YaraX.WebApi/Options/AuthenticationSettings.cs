@@ -5,7 +5,7 @@ public sealed class AuthenticationSettings
     public const string SectionName = "Authentication";
 
     /// <summary>
-    /// Fail-closed by default. May only be set to <c>false</c> when running in the <c>Development</c> environment.
+    /// Fail-closed by default. May only be set to <see langword="false" /> when running in the <c>Development</c> environment.
     /// </summary>
     public bool Enabled { get; set; } = true;
 

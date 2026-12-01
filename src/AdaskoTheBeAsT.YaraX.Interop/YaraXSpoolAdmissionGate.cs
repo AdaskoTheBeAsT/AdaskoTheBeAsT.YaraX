@@ -97,6 +97,7 @@ internal sealed class YaraXSpoolAdmissionGate
         }
     }
 
+#pragma warning disable S3776 // Spool cleanup performs guarded per-file validation and deletion in a single pass.
     [SuppressMessage(
         "Security",
         "SCS0018:Potential Path Traversal vulnerability",
@@ -168,6 +169,7 @@ internal sealed class YaraXSpoolAdmissionGate
 
         return removed;
     }
+#pragma warning restore S3776
 
     internal static string ResolveTempDirectory(string? tempDirectory) =>
         Path.GetFullPath(
@@ -175,7 +177,7 @@ internal sealed class YaraXSpoolAdmissionGate
                 ? Path.Combine(Path.GetTempPath(), "AdaskoTheBeAsT.YaraX")
                 : tempDirectory);
 
-    private static bool IsValidSpoolFileName(string fileName)
+    internal static bool IsValidSpoolFileName(string fileName)
     {
         if (!fileName.StartsWith(SpoolPrefix, StringComparison.Ordinal)
             || !fileName.EndsWith(SpoolExtension, StringComparison.Ordinal))

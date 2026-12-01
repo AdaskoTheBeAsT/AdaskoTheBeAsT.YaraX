@@ -90,10 +90,7 @@ public sealed class YaraXScannerServiceSteps : IAsyncDisposable
     public void GivenHostedScannerServiceWithoutRuleSources()
     {
         _host = Host.CreateDefaultBuilder()
-            .ConfigureServices(services => services.AddYaraXInterop(cfg =>
-            {
-                cfg.WorkerCount = 1;
-            }))
+            .ConfigureServices(services => services.AddYaraXInterop(cfg => cfg.WorkerCount = 1))
             .Build();
     }
 

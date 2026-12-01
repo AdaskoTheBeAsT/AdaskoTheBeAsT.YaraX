@@ -21,7 +21,7 @@ using Microsoft.Extensions.Logging;
 
 namespace AdaskoTheBeAsT.YaraX.WebApi;
 
-public partial class Program
+public class Program
 {
     protected Program()
     {
@@ -135,13 +135,12 @@ public partial class Program
 
         builder.Services.AddApiVersioning(options =>
         {
-            options.DefaultApiVersion = new ApiVersion(1, 0);
-            options.AssumeDefaultVersionWhenUnspecified = false;
             options.ReportApiVersions = true;
             options.ApiVersionReader = new UrlSegmentApiVersionReader();
         });
     }
 
+#pragma warning disable S107 // Startup composition helper forwards all strongly-typed settings sections to middleware registration.
     private static void ConfigureMiddlewarePipeline(
         WebApplication app,
         ForwardedHeadersSettings forwardedHeadersSettings,
@@ -163,6 +162,7 @@ public partial class Program
         ConfigureEdgeMiddleware(app, forwardedHeadersSettings, httpsSettings, corsSettings);
         ConfigureSecurityAndEndpointMiddleware(app, authSettings, rateLimiterSettings, openApiSettings);
     }
+#pragma warning restore S107
 
     private static void ConfigureEdgeMiddleware(
         WebApplication app,

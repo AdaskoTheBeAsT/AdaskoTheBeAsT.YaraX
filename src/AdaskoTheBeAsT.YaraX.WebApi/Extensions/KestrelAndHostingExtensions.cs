@@ -213,6 +213,51 @@ internal static class KestrelAndHostingExtensions
             string.IsNullOrWhiteSpace(n) || TryParseIpNetwork(n, out _));
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership transfers to IHttpClientFactory primary handler pipeline.")]
+    internal static HttpMessageHandler CreateYaraForgePrimaryHandler(IServiceProvider sp)
+    {
+        var forge = sp.GetRequiredService<IOptions<YaraXConfiguration>>().Value.YaraForge;
+#pragma warning disable IDISP001 // Ownership transfers to YaraForgeOutboundValidationHandler or HttpClientFactory.
+        var sockets = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            AllowAutoRedirect = !forge.EnforceOutboundUrlValidation,
+        };
+#pragma warning restore IDISP001
+
+        if (!forge.EnforceOutboundUrlValidation)
+        {
+            return sockets;
+        }
+
+        try
+        {
+            var allowedHosts = YaraForgeRuleSyncService.BuildEffectiveAllowedHosts(forge);
+            return new YaraForgeOutboundValidationHandler(allowedHosts, sockets);
+        }
+        catch
+        {
+            sockets.Dispose();
+            throw;
+        }
+    }
+
+    internal static bool TryParseIpNetwork(
+        string? cidr,
+        out System.Net.IPNetwork network)
+    {
+        if (string.IsNullOrWhiteSpace(cidr))
+        {
+            network = default;
+            return false;
+        }
+
+        return System.Net.IPNetwork.TryParse(cidr.Trim(), out network);
+    }
+
     private static void RegisterCorsPolicy(
         IServiceCollection services,
         CorsSettings settings)
@@ -257,50 +302,5 @@ internal static class KestrelAndHostingExtensions
         var rulesProvider = sp.GetService<IYaraXRulesProvider>();
         var logger = sp.GetService<ILogger<YaraForgeRuleSyncService>>();
         return new YaraForgeRuleSyncService(config, httpClient, rulesProvider, logger);
-    }
-
-    [SuppressMessage(
-        "Reliability",
-        "CA2000:Dispose objects before losing scope",
-        Justification = "Ownership transfers to IHttpClientFactory primary handler pipeline.")]
-    private static HttpMessageHandler CreateYaraForgePrimaryHandler(IServiceProvider sp)
-    {
-        var forge = sp.GetRequiredService<IOptions<YaraXConfiguration>>().Value.YaraForge;
-#pragma warning disable IDISP001 // Ownership transfers to YaraForgeOutboundValidationHandler or HttpClientFactory.
-        var sockets = new SocketsHttpHandler
-        {
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-            AllowAutoRedirect = !forge.EnforceOutboundUrlValidation,
-        };
-#pragma warning restore IDISP001
-
-        if (!forge.EnforceOutboundUrlValidation)
-        {
-            return sockets;
-        }
-
-        try
-        {
-            var allowedHosts = YaraForgeRuleSyncService.BuildEffectiveAllowedHosts(forge);
-            return new YaraForgeOutboundValidationHandler(allowedHosts, sockets);
-        }
-        catch
-        {
-            sockets.Dispose();
-            throw;
-        }
-    }
-
-    private static bool TryParseIpNetwork(
-        string? cidr,
-        out System.Net.IPNetwork network)
-    {
-        if (string.IsNullOrWhiteSpace(cidr))
-        {
-            network = default;
-            return false;
-        }
-
-        return System.Net.IPNetwork.TryParse(cidr.Trim(), out network);
     }
 }

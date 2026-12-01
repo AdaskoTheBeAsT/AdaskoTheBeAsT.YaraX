@@ -165,7 +165,9 @@ public sealed class YaraXSpoolAndTelemetryTests
             (
                 host,
                 _) => Task.FromResult(dnsMap[host]));
+#pragma warning disable IDISP014 // Unit test constructs an isolated HttpClient wrapping the test validation handler.
         using var client = new HttpClient(validator);
+#pragma warning restore IDISP014
 
         // 1. Plain HTTP rejected
         Func<Task> httpAct = async () =>

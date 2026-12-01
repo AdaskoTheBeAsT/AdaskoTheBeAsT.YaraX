@@ -109,7 +109,7 @@ public sealed class YaraXCompiler : IDisposable
             .Where(path =>
                 path.EndsWith(".yar", StringComparison.OrdinalIgnoreCase)
                 || path.EndsWith(".yara", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase);
+            .Order(StringComparer.OrdinalIgnoreCase);
 
         foreach (var file in ruleFiles)
         {
@@ -325,7 +325,7 @@ public sealed class YaraXCompiler : IDisposable
         _handle.Dispose();
     }
 
-    private static IReadOnlyList<YaraXCompilerDiagnostic> ParseDiagnostics(string json)
+    internal static List<YaraXCompilerDiagnostic> ParseDiagnostics(string json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -338,7 +338,7 @@ public sealed class YaraXCompiler : IDisposable
                ?? [];
     }
 
-    private IReadOnlyList<YaraXCompilerDiagnostic> TryGetErrorDiagnostics()
+    private List<YaraXCompilerDiagnostic> TryGetErrorDiagnostics()
     {
         var result = _api.CompilerErrorsJson(_handle.RawHandle, out var bufferPtr);
         if (result != YaraXResultCode.Success

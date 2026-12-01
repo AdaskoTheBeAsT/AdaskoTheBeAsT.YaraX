@@ -24,7 +24,6 @@ internal sealed class NonDisposingStreamContent : HttpContent
 
     private readonly long? _expectedLength;
     private readonly long _initialPosition;
-    private readonly bool _canSeek;
 
     public NonDisposingStreamContent(
         Stream source,
@@ -38,15 +37,15 @@ internal sealed class NonDisposingStreamContent : HttpContent
 
         _source = source;
         _expectedLength = expectedLength;
-        _canSeek = source.CanSeek;
-        _initialPosition = _canSeek ? source.Position : 0L;
+        CanReplay = source.CanSeek;
+        _initialPosition = CanReplay ? source.Position : 0L;
 
         Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         if (expectedLength.HasValue)
         {
             Headers.ContentLength = expectedLength.Value;
         }
-        else if (_canSeek)
+        else if (CanReplay)
         {
             var remaining = source.Length - _initialPosition;
             if (remaining >= 0)
@@ -56,7 +55,7 @@ internal sealed class NonDisposingStreamContent : HttpContent
         }
     }
 
-    internal bool CanReplay => _canSeek;
+    internal bool CanReplay { get; }
 
     internal long? KnownLength
     {
@@ -67,7 +66,7 @@ internal sealed class NonDisposingStreamContent : HttpContent
                 return _expectedLength.Value;
             }
 
-            if (_canSeek)
+            if (CanReplay)
             {
                 var remaining = _source.Length - _initialPosition;
                 if (remaining >= 0)
@@ -88,7 +87,7 @@ internal sealed class NonDisposingStreamContent : HttpContent
             return true;
         }
 
-        if (_canSeek)
+        if (CanReplay)
         {
             var remaining = _source.Length - _initialPosition;
             if (remaining >= 0)
@@ -114,7 +113,7 @@ internal sealed class NonDisposingStreamContent : HttpContent
     {
         ArgumentNullException.ThrowIfNull(stream);
 
-        if (_canSeek && _source.Position != _initialPosition)
+        if (CanReplay && _source.Position != _initialPosition)
         {
             _source.Position = _initialPosition;
         }

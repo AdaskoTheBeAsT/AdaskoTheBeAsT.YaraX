@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -172,5 +173,63 @@ public sealed class RuleSyncCliOptionsTests
 
         exitCode.Should().NotBe(0);
         stderr.ToString().Should().Contain("--unknown-flag");
+    }
+
+    [Fact]
+    public void TryParse_DefaultPackageFromEnvironmentVariable_UsesConfiguredEnum()
+    {
+        var original = Environment.GetEnvironmentVariable("YARA_FORGE_PACKAGE");
+        try
+        {
+            Environment.SetEnvironmentVariable("YARA_FORGE_PACKAGE", "Full");
+
+            var parsed = RuleSyncCliOptions.TryParse([], out var options, out var error);
+
+            parsed.Should().BeTrue();
+            error.Should().BeNull();
+            options.Package.Should().Be(YaraForgePackage.Full);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("YARA_FORGE_PACKAGE", original);
+        }
+    }
+
+    [Fact]
+    public async Task Main_WriteLineAsync_AndNotifyWebApiAsync_InvokeEntryPointAndNotifyEndpointAsync()
+    {
+        var exitCode = await Program.Main(["--version"]);
+        exitCode.Should().Be(0);
+
+        await using var writer = new StringWriter();
+        await Program.WriteLineAsync(writer, "sync-line", TestContext.Current.CancellationToken);
+        writer.ToString().TrimEnd().Should().Be("sync-line");
+
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var serverTask = Task.Run(
+            async () =>
+            {
+                using var client = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+                await using var stream = client.GetStream();
+                var buffer = new byte[1024];
+                _ = await stream.ReadAsync(buffer, TestContext.Current.CancellationToken);
+                var response = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"u8.ToArray();
+                await stream.WriteAsync(response, TestContext.Current.CancellationToken);
+                await stream.FlushAsync(TestContext.Current.CancellationToken);
+            },
+            TestContext.Current.CancellationToken);
+
+        await using var notifyWriter = new StringWriter();
+        await Program.NotifyWebApiAsync(
+            notifyWriter,
+            string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"http://127.0.0.1:{port}/api/v1/yarax/rules/reload"),
+            TestContext.Current.CancellationToken);
+        await serverTask;
+
+        notifyWriter.ToString().Should().Contain("200");
     }
 }

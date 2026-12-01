@@ -57,8 +57,7 @@ public sealed class YaraXRulesProvider : IYaraXRulesProvider
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            if (_current is not null
-                && _current.TryAddRef())
+            if (_current?.TryAddRef() == true)
             {
                 return new YaraXRulesLease(_current);
             }
@@ -259,13 +258,8 @@ public sealed class YaraXRulesProvider : IYaraXRulesProvider
             return new LoadedRules(deserialized, $"Compiled: {compiledPath}", matchedManifest);
         }
 
-        var manifestLoaded = TryLoadFromManifestInDirectory(configuration);
-        if (manifestLoaded is not null)
-        {
-            return manifestLoaded;
-        }
-
-        return CompileFromSources(configuration);
+        return TryLoadFromManifestInDirectory(configuration)
+               ?? CompileFromSources(configuration);
     }
 
     [SuppressMessage(
@@ -370,8 +364,7 @@ public sealed class YaraXRulesProvider : IYaraXRulesProvider
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-                if (_current is not null
-                    && _current.TryAddRef())
+                if (_current?.TryAddRef() == true)
                 {
                     return new YaraXRulesLease(_current);
                 }

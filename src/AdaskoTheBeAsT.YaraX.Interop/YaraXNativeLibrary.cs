@@ -152,6 +152,22 @@ public static class YaraXNativeLibrary
         return $"{os}-{arch}";
     }
 
+    internal static bool DetectMuslLinux(Architecture processArchitecture)
+    {
+        var (muslLoader, glibcLoader) = processArchitecture switch
+        {
+            Architecture.X64 => ("/lib/ld-musl-x86_64.so.1", "/lib64/ld-linux-x86-64.so.2"),
+            Architecture.Arm64 => ("/lib/ld-musl-aarch64.so.1", "/lib/ld-linux-aarch64.so.1"),
+            Architecture.X86 => ("/lib/ld-musl-i386.so.1", "/lib/ld-linux.so.2"),
+            Architecture.Arm => ("/lib/ld-musl-armhf.so.1", "/lib/ld-linux-armhf.so.3"),
+            _ => (null, null),
+        };
+
+        return muslLoader is not null
+               && File.Exists(muslLoader)
+               && (glibcLoader is null || !File.Exists(glibcLoader));
+    }
+
     [SuppressMessage(
         "Security",
         "SCS0018:Potential Path Traversal vulnerability",
@@ -229,21 +245,5 @@ public static class YaraXNativeLibrary
         }
 
         return isMuslLinux || IsMuslRuntimeIdentifier(runtimeIdentifier) ? "linux-musl" : "linux";
-    }
-
-    private static bool DetectMuslLinux(Architecture processArchitecture)
-    {
-        var (muslLoader, glibcLoader) = processArchitecture switch
-        {
-            Architecture.X64 => ("/lib/ld-musl-x86_64.so.1", "/lib64/ld-linux-x86-64.so.2"),
-            Architecture.Arm64 => ("/lib/ld-musl-aarch64.so.1", "/lib/ld-linux-aarch64.so.1"),
-            Architecture.X86 => ("/lib/ld-musl-i386.so.1", "/lib/ld-linux.so.2"),
-            Architecture.Arm => ("/lib/ld-musl-armhf.so.1", "/lib/ld-linux-armhf.so.3"),
-            _ => (null, null),
-        };
-
-        return muslLoader is not null
-               && File.Exists(muslLoader)
-               && (glibcLoader is null || !File.Exists(glibcLoader));
     }
 }

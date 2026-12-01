@@ -236,6 +236,55 @@ public sealed class YaraXScannerService : IYaraXScannerService
         }
     }
 
+    internal static ReadOnlyMemory<byte> ExtractMemoryBuffer(MemoryStream memory)
+    {
+        if (memory.Length == 0)
+        {
+            return ReadOnlyMemory<byte>.Empty;
+        }
+
+        if (memory.TryGetBuffer(out var segment))
+        {
+            return segment.AsMemory();
+        }
+
+        return memory.ToArray();
+    }
+
+    [SuppressMessage(
+        "Security",
+        "SCS0018:Potential Path Traversal vulnerability",
+        Justification = "Deletes only the private GUID spool file created in CreateSpoolFile.")]
+    [SuppressMessage(
+        "Security",
+        "SEC0116:Unvalidated file paths are passed to a file write API",
+        Justification = "Deletes only the private GUID spool file created in CreateSpoolFile.")]
+    internal static void DeleteSpoolFileQuietly(
+        string? tempFilePath,
+        YaraXSpoolAdmissionGate spoolGate)
+    {
+        if (string.IsNullOrWhiteSpace(tempFilePath))
+        {
+            return;
+        }
+
+        try
+        {
+            if (File.Exists(tempFilePath))
+            {
+                File.Delete(tempFilePath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"Failed to delete temporary YARA spool file '{tempFilePath}': {ex.Message}");
+        }
+        finally
+        {
+            spoolGate.UnregisterActiveFile(tempFilePath);
+        }
+    }
+
     private static void ValidateExpectedLength(
         long? expectedLength,
         long maxFileBytes)
@@ -263,8 +312,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
 
         // When Content-Length is already known to exceed the in-memory cap, stream directly
         // to the temp spool file from byte 0 to avoid LOH doubling and double copying.
-        if (expectedLength.HasValue
-            && expectedLength.Value > inMemoryLimit)
+        if (expectedLength > inMemoryLimit)
         {
             var directPath = await ReadDirectlyToSpoolFileAsync(
                     source,
@@ -409,6 +457,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
         }
     }
 
+#pragma warning disable S107 // Internal streaming helper passes chunk and spool state explicitly to avoid per-chunk allocations.
     private static async Task<(string? TempFilePath, FileStream? TempFile)> WriteChunkAsync(
         MemoryStream memory,
         string? tempFilePath,
@@ -439,6 +488,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
         await tempFile.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
         return (tempFilePath, tempFile);
     }
+#pragma warning restore S107
 
     private static void EnsureWithinLimits(
         long totalRead,
@@ -472,21 +522,6 @@ public sealed class YaraXScannerService : IYaraXScannerService
                     CultureInfo.InvariantCulture,
                     $"Stream supplied {totalRead} bytes, but {expectedLength.Value} bytes were expected."));
         }
-    }
-
-    private static ReadOnlyMemory<byte> ExtractMemoryBuffer(MemoryStream memory)
-    {
-        if (memory.Length == 0)
-        {
-            return ReadOnlyMemory<byte>.Empty;
-        }
-
-        if (memory.TryGetBuffer(out var segment))
-        {
-            return segment.AsMemory();
-        }
-
-        return memory.ToArray();
     }
 
     private static async Task<(string Path, FileStream Stream)> SpoolMemoryToTempFileAsync(
@@ -558,44 +593,6 @@ public sealed class YaraXScannerService : IYaraXScannerService
         {
             spoolGate.UnregisterActiveFile(path);
             throw;
-        }
-    }
-
-    [SuppressMessage(
-        "Security",
-        "SCS0018:Potential Path Traversal vulnerability",
-        Justification = "Deletes only the private GUID spool file created in CreateSpoolFile.")]
-    [SuppressMessage(
-        "Security",
-        "SEC0116:Unvalidated file paths are passed to a file write API",
-        Justification = "Deletes only the private GUID spool file created in CreateSpoolFile.")]
-    private static void DeleteSpoolFileQuietly(
-        string? tempFilePath,
-        YaraXSpoolAdmissionGate spoolGate)
-    {
-        if (string.IsNullOrWhiteSpace(tempFilePath))
-        {
-            return;
-        }
-
-        try
-        {
-            if (File.Exists(tempFilePath))
-            {
-                File.Delete(tempFilePath);
-            }
-        }
-        catch (IOException ex)
-        {
-            Trace.TraceWarning($"Failed to delete temporary YARA spool file '{tempFilePath}': {ex.Message}");
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            Trace.TraceWarning($"Failed to delete temporary YARA spool file '{tempFilePath}': {ex.Message}");
-        }
-        finally
-        {
-            spoolGate.UnregisterActiveFile(tempFilePath);
         }
     }
 
