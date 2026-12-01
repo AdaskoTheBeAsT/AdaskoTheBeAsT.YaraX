@@ -634,23 +634,6 @@ public sealed class YaraXInteropCoverageTests
             gate.UnregisterActiveFile("   ");
             YaraXSpoolAdmissionGate.IsValidSpoolFileName("other.txt").Should().BeFalse();
 
-            // Read-only spool file triggers UnauthorizedAccessException catch in DeleteSpoolFileQuietly
-            var readOnlySpool = Path.Combine(tempDir, $"scan-{Guid.NewGuid():N}.tmp");
-            await File.WriteAllTextAsync(readOnlySpool, "ro", TestContext.Current.CancellationToken);
-            File.SetAttributes(readOnlySpool, FileAttributes.ReadOnly);
-            try
-            {
-                YaraXScannerService.DeleteSpoolFileQuietly(readOnlySpool, gate);
-            }
-            finally
-            {
-                if (File.Exists(readOnlySpool))
-                {
-                    File.SetAttributes(readOnlySpool, FileAttributes.Normal);
-                    File.Delete(readOnlySpool);
-                }
-            }
-
             // Invalid spool file name is skipped
             var invalidSpool = Path.Combine(tempDir, "scan-not-a-guid.tmp");
             await File.WriteAllTextAsync(invalidSpool, "x", TestContext.Current.CancellationToken);
@@ -661,16 +644,68 @@ public sealed class YaraXInteropCoverageTests
             gate.CleanupAbandonedSpoolFiles(tempDir, minimumAge: TimeSpan.FromHours(1)).Should().Be(0);
             File.Exists(freshSpool).Should().BeTrue();
 
-            // Locked spool file hits IOException catch cleanly
-            var lockedSpool = Path.Combine(tempDir, $"scan-{Guid.NewGuid():N}.tmp");
-            await using (var lockStream = new FileStream(
-                             lockedSpool,
-                             FileMode.CreateNew,
-                             FileAccess.ReadWrite,
-                             FileShare.None))
+            if (OperatingSystem.IsWindows())
             {
+                // Read-only spool file triggers UnauthorizedAccessException catch in DeleteSpoolFileQuietly
+                var readOnlySpool = Path.Combine(tempDir, $"scan-{Guid.NewGuid():N}.tmp");
+                await File.WriteAllTextAsync(readOnlySpool, "ro", TestContext.Current.CancellationToken);
+                File.SetAttributes(readOnlySpool, FileAttributes.ReadOnly);
+                try
+                {
+                    YaraXScannerService.DeleteSpoolFileQuietly(readOnlySpool, gate);
+                    File.Exists(readOnlySpool).Should().BeTrue();
+                }
+                finally
+                {
+                    if (File.Exists(readOnlySpool))
+                    {
+                        File.SetAttributes(readOnlySpool, FileAttributes.Normal);
+                        File.Delete(readOnlySpool);
+                    }
+                }
+
+                // Locked spool file hits IOException catch cleanly on Windows
+                var lockedSpool = Path.Combine(tempDir, $"scan-{Guid.NewGuid():N}.tmp");
+                await using (new FileStream(
+                                 lockedSpool,
+                                 FileMode.CreateNew,
+                                 FileAccess.ReadWrite,
+                                 FileShare.None))
+                {
+                    gate.CleanupAbandonedSpoolFiles(tempDir, minimumAge: TimeSpan.Zero).Should().Be(1);
+                    File.Exists(freshSpool).Should().BeFalse();
+                    File.Exists(lockedSpool).Should().BeTrue();
+                    YaraXScannerService.DeleteSpoolFileQuietly(lockedSpool, gate);
+                }
+            }
+            else
+            {
+                // POSIX unlink succeeds on open or read-only files; deleting from a non-writable parent
+                // directory triggers UnauthorizedAccessException when running as a non-root user.
                 gate.CleanupAbandonedSpoolFiles(tempDir, minimumAge: TimeSpan.Zero).Should().Be(1);
-                YaraXScannerService.DeleteSpoolFileQuietly(lockedSpool, gate);
+                File.Exists(freshSpool).Should().BeFalse();
+
+                var readOnlyDir = Path.Combine(tempDir, "readonly-spool");
+                Directory.CreateDirectory(readOnlyDir);
+                var protectedSpool = Path.Combine(readOnlyDir, $"scan-{Guid.NewGuid():N}.tmp");
+                await File.WriteAllTextAsync(protectedSpool, "ro", TestContext.Current.CancellationToken);
+                File.SetUnixFileMode(readOnlyDir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                try
+                {
+                    var removed = gate.CleanupAbandonedSpoolFiles(readOnlyDir, minimumAge: TimeSpan.Zero);
+                    YaraXScannerService.DeleteSpoolFileQuietly(protectedSpool, gate);
+                    if (!Environment.IsPrivilegedProcess)
+                    {
+                        removed.Should().Be(0);
+                        File.Exists(protectedSpool).Should().BeTrue();
+                    }
+                }
+                finally
+                {
+                    File.SetUnixFileMode(
+                        readOnlyDir,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
             }
 
             // Re-create abandoned spool file and start YaraXSpoolAndMetricsHostedService (logs removed > 0 + double Dispose)

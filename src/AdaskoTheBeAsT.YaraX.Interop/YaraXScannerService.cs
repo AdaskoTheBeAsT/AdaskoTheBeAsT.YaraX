@@ -275,11 +275,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
                 File.Delete(tempFilePath);
             }
         }
-        catch (IOException ex)
-        {
-            Trace.TraceWarning($"Failed to delete temporary YARA spool file '{tempFilePath}': {ex.Message}");
-        }
-        catch (UnauthorizedAccessException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Trace.TraceWarning($"Failed to delete temporary YARA spool file '{tempFilePath}': {ex.Message}");
         }
