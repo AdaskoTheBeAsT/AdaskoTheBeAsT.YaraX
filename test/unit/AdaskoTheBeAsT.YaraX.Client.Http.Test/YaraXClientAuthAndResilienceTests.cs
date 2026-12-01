@@ -312,7 +312,9 @@ public sealed class YaraXClientAuthAndResilienceTests
             await providerMissingCreds.GetAccessTokenAsync(cancellationToken: TestContext.Current.CancellationToken);
         await missingCredsAct.Should().ThrowAsync<InvalidOperationException>().WithMessage("*TenantId*");
 
+#pragma warning disable CC0037 // Prose comment, not commented-out code.
         // Double-dispose is idempotent
+#pragma warning restore CC0037
 #pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose.
         providerMissingCreds.Dispose();
         providerMissingCreds.Dispose();
