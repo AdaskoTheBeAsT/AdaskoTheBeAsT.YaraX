@@ -1,0 +1,156 @@
+syntax = "proto3";
+
+package adaskothebeast.yarax.v1;
+
+option csharp_namespace = "AdaskoTheBeAsT.YaraX.Grpc.V1";
+
+service YaraXScanner {
+  // Small binary payloads (<= MaxInMemoryScanBytes) without JSON Base64 overhead.
+  rpc ScanBytes (ScanBytesRequest) returns (ScanResponse);
+
+  // Large payloads streamed in 64-128 KiB chunks with a typed leading header.
+  rpc ScanStream (stream ScanStreamRequest) returns (ScanResponse);
+
+  // Zero-copy local sidecar mount or configured remote payload store reference.
+  rpc ScanReference (ScanReferenceRequest) returns (ScanReferenceResponse);
+
+  rpc GetRulesInfo (GetRulesInfoRequest) returns (RulesInfoResponse);
+  rpc GetRulesStatus (GetRulesStatusRequest) returns (RulesStatusResponse);
+}
+
+message ScanOptions {
+  bool include_tags = 1;
+  bool include_metadata = 2;
+  bool include_patterns = 3;
+  optional bool fast_scan = 4;
+  optional int32 timeout_seconds = 5;
+  optional int32 max_matches_per_pattern = 6;
+}
+
+message ScanBytesRequest {
+  bytes data = 1;
+  ScanOptions options = 2;
+}
+
+message ScanStreamHeader {
+  optional int64 expected_length = 1;
+  ScanOptions options = 2;
+}
+
+message ScanStreamRequest {
+  oneof payload {
+    ScanStreamHeader header = 1;
+    bytes chunk = 2;
+  }
+}
+
+message ScanReferenceRequest {
+  string store_name = 1;
+  string object_key = 2;
+  optional string expected_version = 3;
+  optional int64 expected_length = 4;
+  ScanOptions options = 5;
+}
+
+message ScanResponse {
+  bool is_match = 1;
+  int64 scanned_bytes = 2;
+  double duration_milliseconds = 3;
+  repeated RuleMatch matches = 4;
+}
+
+message ScanReferenceResponse {
+  string store_name = 1;
+  string object_key = 2;
+  optional string scanned_version = 3;
+  int64 rules_version = 4;
+  ScanResponse scan_result = 5;
+}
+
+message RuleMatch {
+  string identifier = 1;
+  string namespace = 2;
+  repeated string tags = 3;
+  repeated MetadataEntry metadata = 4;
+  repeated PatternMatchGroup patterns = 5;
+}
+
+enum MetadataType {
+  METADATA_TYPE_INTEGER = 0;
+  METADATA_TYPE_FLOAT = 1;
+  METADATA_TYPE_BOOLEAN = 2;
+  METADATA_TYPE_STRING = 3;
+  METADATA_TYPE_BYTES = 4;
+}
+
+message MetadataEntry {
+  string identifier = 1;
+  MetadataType value_type = 2;
+  oneof value {
+    int64 integer_value = 3;
+    double float_value = 4;
+    bool boolean_value = 5;
+    string string_value = 6;
+    bytes bytes_value = 7;
+  }
+}
+
+message PatternMatchGroup {
+  string identifier = 1;
+  repeated PatternMatch matches = 2;
+}
+
+message PatternMatch {
+  int64 offset = 1;
+  int64 length = 2;
+  int32 xor_key = 3;
+}
+
+message GetRulesInfoRequest {
+}
+
+message GetRulesStatusRequest {
+}
+
+message RuleInfo {
+  string identifier = 1;
+  string namespace = 2;
+  repeated string tags = 3;
+  repeated MetadataEntry metadata = 4;
+  repeated string pattern_identifiers = 5;
+}
+
+message RulesInfoResponse {
+  int64 version = 1;
+  string loaded_at_utc = 2;
+  int32 rule_count = 3;
+  repeated string imports = 4;
+  repeated RuleInfo rules = 5;
+}
+
+enum ForgePackage {
+  FORGE_PACKAGE_CORE = 0;
+  FORGE_PACKAGE_EXTENDED = 1;
+  FORGE_PACKAGE_FULL = 2;
+}
+
+message ForgeManifest {
+  ForgePackage package = 1;
+  string release_tag = 2;
+  string asset_name = 3;
+  string asset_sha256 = 4;
+  string compiled_file_name = 5;
+  string compiled_file_sha256 = 6;
+  int32 rule_count = 7;
+  string synced_at_utc = 8;
+  optional string source_file_name = 9;
+}
+
+message RulesStatusResponse {
+  int64 version = 1;
+  int32 rule_count = 2;
+  repeated string imports = 3;
+  string loaded_at_utc = 4;
+  string source_description = 5;
+  ForgeManifest forge_manifest = 6;
+}

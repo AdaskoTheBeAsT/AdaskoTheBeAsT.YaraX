@@ -12,8 +12,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Client.Grpc\AdaskoTheBeAsT.YaraX.Client.Grpc.csproj" />
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Client.Http\AdaskoTheBeAsT.YaraX.Client.Http.csproj" />
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Storage.Abstractions\AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Storage.FileSystem\AdaskoTheBeAsT.YaraX.Storage.FileSystem.csproj" />
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.WebApi\AdaskoTheBeAsT.YaraX.WebApi.csproj" />
   </ItemGroup>
 

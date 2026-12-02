@@ -34,4 +34,8 @@ public interface IYaraXScannerClient
         long? expectedLength = null,
         YaraXScanOptions? options = null,
         CancellationToken cancellationToken = default);
+
+    Task<YaraXReferenceScanResult> ScanReferenceAsync(
+        YaraXScanReferenceRequest request,
+        CancellationToken cancellationToken = default);
 }

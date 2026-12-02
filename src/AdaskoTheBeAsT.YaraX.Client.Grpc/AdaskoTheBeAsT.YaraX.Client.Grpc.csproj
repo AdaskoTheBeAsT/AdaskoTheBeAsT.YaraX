@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>AdaskoTheBeAsT.YaraX.Client.Grpc</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Client.Grpc</Title>
+    <Description>Typed gRPC client for AdaskoTheBeAsT.YaraX.WebApi with client-streaming scans, reference-based scans, unary transient retries, and optional Microsoft Entra ID M2M authentication.</Description>
+    <PackageTags>yara;yara-x;virustotal;grpc;grpc-client;entra-id;security;malware;scanner</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="All" />
+    <PackageReference Include="Microsoft.Identity.Client" Version="4.92.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Protobuf Include="..\Shared\Protos\yarax_scanner.proto" Link="Protos\yarax_scanner.proto" GrpcServices="Client" />
+    <Compile Include="..\Shared\Grpc\YaraXGrpcContractMapper.cs" Link="Grpc\YaraXGrpcContractMapper.cs" />
+    <None Include="..\Shared\Protos\yarax_scanner.proto" Pack="true" PackagePath="protos\" Visible="false" />
+  </ItemGroup>
+
+</Project>

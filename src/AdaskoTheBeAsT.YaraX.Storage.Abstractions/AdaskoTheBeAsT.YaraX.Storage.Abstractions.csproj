@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>AdaskoTheBeAsT.YaraX.Storage.Abstractions</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Storage.Abstractions</Title>
+    <Description>Cloud-agnostic payload store abstractions, server-allowlisted store resolution, and reference-based scanning orchestration for AdaskoTheBeAsT.YaraX.</Description>
+    <PackageTags>yara;yara-x;virustotal;storage;abstractions;claim-check;security;malware;scanner</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop\AdaskoTheBeAsT.YaraX.Interop.csproj" />
+  </ItemGroup>
+
+</Project>

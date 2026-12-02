@@ -1,6 +1,6 @@
 # 🛡️ AdaskoTheBeAsT.YaraX
 
-**High-performance, production-ready .NET wrapper, hosted worker pool, zero-downtime YARA-X Forge rule updater, ASP.NET Core Web API, and typed HTTP client for [VirusTotal YARA-X](https://github.com/VirusTotal/yara-x).**
+**High-performance, production-ready .NET wrapper, hosted worker pool, zero-downtime YARA-X Forge rule updater, reference payload stores, ASP.NET Core Web API (REST + gRPC), and typed HTTP/gRPC clients for [VirusTotal YARA-X](https://github.com/VirusTotal/yara-x).**
 
 [![.NET](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4?logo=dotnet&logoColor=white)](#-projects)
 [![YARA-X](https://img.shields.io/badge/YARA--X%20C%20API-1.25.0-00A4EF)](#-native-library-compatibility)
@@ -11,7 +11,7 @@
 
 > Built on `AdaskoTheBeAsT.Interop.*` for rock-solid native lifetime management, thread-affine scanning workers, and AOT-friendly contracts.
 
-[⚡ Quick Start](#-60-second-quick-start) · [✨ Key Features](#-key-features) · [🧩 Projects](#-projects) · [🔄 How Hot Reload Works](#-how-hot-reload-works) · [📡 Web API](#-http-api-reference) · [🐳 Docker](#-docker-containers-linux--windows) · [⚙️ Configuration](#%EF%B8%8F-configuration-reference) · [🔌 HTTP Client & Uploads](#-typed-http-client--iuploadscanner-integration) · [📄 License](#-license)
+[⚡ Quick Start](#-60-second-quick-start) · [✨ Key Features](#-key-features) · [🧩 Projects](#-projects) · [🔄 How Hot Reload Works](#-how-hot-reload-works) · [📡 Web API](#-http-api-reference) · [🐳 Docker](#-docker-containers-linux--windows) · [⚙️ Configuration](#%EF%B8%8F-configuration-reference) · [🔌 HTTP & gRPC Clients](#-typed-http--grpc-clients--iuploadscanner-integration) · [🏛️ Architecture & ADRs](#-architecture--adrs) · [📄 License](#-license)
 
 ---
 
@@ -23,7 +23,9 @@
 | 🔄 **True Zero-Downtime Hot Reload** | Atomic `.yrxc` + manifest swaps, reference-counted native handles (`YaraXRulesLease` + `DangerousAddRef`), lock-free worker version checks, and automatic rollback if a new rule fails to compile. |
 | 🎯 **Turnkey YARA Forge Tiers** | First-class support for **`Core`**, **`Extended`**, and **`Full`** bundles from [YARA HQ Forge](https://github.com/YARAHQ/yara-forge/releases) with GitHub SHA-256 verification and fast binary `.yrxc` caching. |
 | 🧵 **Production Worker Pool** | Dedicated thread-affine `YaraXScannerSession` pool with bounded queue backpressure, per-scan timeouts, Kubernetes health probes (`/health/live`, `/health/ready`), and versioned diagnostics (`/api/v1/diagnostics`). |
-| 🔐 **Hardened Web API & Client** | Fail-closed Microsoft Entra ID (`Microsoft.Identity.Web`) auth with Development-only no-auth mode, rate limiting, direct-to-spool admission budgets, optional OpenTelemetry, and a large-stream-safe `IYaraXScannerClient`. |
+| 🔐 **Hardened Web API (REST + gRPC)** | Fail-closed Microsoft Entra ID (`Microsoft.Identity.Web`) auth with Development-only no-auth mode, rate limiting, direct-to-spool admission budgets, optional OpenTelemetry, and optional dual-port HTTP/2 gRPC (`adaskothebeast.yarax.v1.YaraXScanner`). |
+| 📁 **Reference Scanning & Sidecar Mounts** | Server-side payload stores (`Storage.Abstractions` + `Storage.FileSystem`) with strict root confinement, symlink/junction rejection, safe `StreamToSpool` default, and opt-in `DirectLocalFileMmap` zero-copy reads on `:ro` sidecar volumes. |
+| 🔌 **Resilient HTTP & gRPC Clients** | Stream-safe `IYaraXScannerClient` (`Client.Http`) and `IYaraXGrpcScannerClient` (`Client.Grpc`) supporting bytes, non-disposing large streams, reference scans, and Entra ID M2M bearer authentication. |
 | 🐳 **Hardened Containers Everywhere** | Ready-to-build Dockerfiles for **Ubuntu Chiseled** (distroless non-root), **Alpine musl**, **Debian/Ubuntu glibc**, and **Windows Nano Server**. |
 
 ### 📊 YARA Forge Precompiled `.yrxc` Footprint & Speed
@@ -95,13 +97,16 @@ curl.exe -X POST http://127.0.0.1:8080/api/v1/yarax/scan `
 
 | Project | TFMs | NuGet | Role |
 | --- | --- | --- | --- |
-| 📄 `src/AdaskoTheBeAsT.YaraX.Contracts` | `net11.0;net10.0` | Library | AOT-safe DTOs, `YaraForgePackage`, manifest/status records, and `System.Text.Json` source-generated context (`YaraXJsonSerializerContext`). |
+| 📄 `src/AdaskoTheBeAsT.YaraX.Contracts` | `net11.0;net10.0` | Library | AOT-safe DTOs (`YaraXScanReferenceRequest`, `YaraXReferenceScanResult`, `YaraForgePackage`, manifest/status records) and `System.Text.Json` source-generated context (`YaraXJsonSerializerContext`). |
 | ⚙️ `src/AdaskoTheBeAsT.YaraX.Interop` | `net11.0;net10.0` | Library | Native `yara_x_capi` wrapper, process-pinned library loader (`PinnedLibraryCache`), race-free hot-reloadable `IYaraXRulesProvider`, lazy-refresh `YaraXScannerSession`, direct-to-spool admission budgets, `YaraForgeRuleSyncService`, mounted-folder monitor, and hosted worker pool (`IYaraXScannerService`). |
-| 🌐 `src/AdaskoTheBeAsT.YaraX.WebApi` | `net11.0` | App / Docker | Hardened versioned Minimal API (`/api/v1/...`) with Entra ID auth (`Microsoft.Identity.Web`), Development-only no-auth mode, rate limiting, `/health/live` & `/health/ready` probes, diagnostics, optional OpenTelemetry, and config-gated OpenAPI. |
-| 🔌 `src/AdaskoTheBeAsT.YaraX.Client.Http` | `net11.0;net10.0` | Library | Large-stream-safe resilient typed HTTP client (`IYaraXScannerClient`) with non-disposing stream uploads, optional Entra ID M2M authentication, and rule status/reload/sync methods. |
+| 🗄️ `src/AdaskoTheBeAsT.YaraX.Storage.Abstractions` | `net11.0;net10.0` | Library | Cloud-agnostic payload store contracts (`IYaraXPayloadStore`, `IYaraXPayloadStoreResolver`, `YaraXPayloadReadMode`) and `IYaraXReferenceScannerService` with version pinning and length enforcement. |
+| 📁 `src/AdaskoTheBeAsT.YaraX.Storage.FileSystem` | `net11.0;net10.0` | Library | Hardened mounted filesystem payload store with strict root jailing, symlink/junction rejection, safe `StreamToSpool` default, and opt-in `DirectLocalFileMmap` zero-copy sidecar mode. |
+| 🌐 `src/AdaskoTheBeAsT.YaraX.WebApi` | `net11.0` | App / Docker | Hardened versioned Minimal API (`/api/v1/...`) and optional gRPC service (`adaskothebeast.yarax.v1.YaraXScanner` on dual-port Kestrel HTTP/2) with Entra ID auth (`Microsoft.Identity.Web`), Development-only no-auth mode, rate limiting, `/health/live` & `/health/ready` probes, diagnostics, optional OpenTelemetry, and config-gated OpenAPI. |
+| 🔌 `src/AdaskoTheBeAsT.YaraX.Client.Http` | `net11.0;net10.0` | Library | Large-stream-safe resilient typed HTTP client (`IYaraXScannerClient`) with non-disposing stream uploads, reference scanning (`ScanReferenceAsync`), optional Entra ID M2M authentication, and rule status/reload/sync methods. |
+| ⚡ `src/AdaskoTheBeAsT.YaraX.Client.Grpc` | `net11.0;net10.0` | Library | Typed gRPC client (`IYaraXGrpcScannerClient`) for `adaskothebeast.yarax.v1.YaraXScanner` with non-disposing client-streaming uploads, reference scanning, unary retries, and optional Entra ID M2M authentication. |
 | 🔄 `src/AdaskoTheBeAsT.YaraX.RuleSync` | `net11.0` | `.NET` Tool (`yarax-rulesync`) | `System.CommandLine`-based CLI sharing `YaraForgeRuleSyncService` to sync and precompile YARA Forge (`Core`, `Extended`, `Full`) into a mounted volume for air-gapped containers. |
-| 🧪 `test/unit/AdaskoTheBeAsT.YaraX.*.Test` | `net11.0;net10.0` | — | xUnit v3 unit tests covering `Interop`, `Client.Http`, and `RuleSync` (`net11.0`). |
-| 🧩 `test/integ/AdaskoTheBeAsT.YaraX.*.IntegrationTest` | `net11.0;net10.0` | — | Reqnroll BDD integration tests for hosted `Interop` services (`net11.0;net10.0`) and JasperFx Alba Web API tests (`net11.0`). |
+| 🧪 `test/unit/AdaskoTheBeAsT.YaraX.*.Test` | `net11.0;net10.0` | — | xUnit v3 unit tests covering `Interop`, `Storage.FileSystem`, `Client.Http`, `Client.Grpc`, and `RuleSync` (`net11.0`). |
+| 🧩 `test/integ/AdaskoTheBeAsT.YaraX.*.IntegrationTest` | `net11.0;net10.0` | — | Reqnroll BDD integration tests for hosted `Interop` services (`net11.0;net10.0`) and JasperFx Alba / Kestrel Web API + gRPC integration tests (`net11.0`). |
 
 ---
 
@@ -275,6 +280,8 @@ curl.exe -X POST http://127.0.0.1:8080/api/v1/yarax/rules/reload
 | --- | --- | --- | --- |
 | `POST /api/v1/yarax/scan` | `YaraXScan` | Stream raw bytes (`application/octet-stream`). Optional query params: `includeTags`, `includeMetadata`, `includePatterns`, `fastScan`, `timeoutSeconds`, `maxMatchesPerPattern`. | `200`, `400`, `401`, `403`, `413`, `415`, `429`, `503` |
 | `POST /api/v1/yarax/scan/bytes` | `YaraXScan` | Small JSON scan (`application/json`, `YaraXScanBytesRequest` with Base64 `data` + `options`, capped by `MaxJsonScanBytes`). | `200`, `400`, `401`, `403`, `413`, `415`, `429`, `503` |
+| `POST /api/v1/yarax/scan/reference` | `YaraXScan` | Scan a payload stored in a configured server-side store (`application/json`, `YaraXScanReferenceRequest` -> `YaraXReferenceScanResult`), supporting `StreamToSpool` and opt-in `DirectLocalFileMmap`. | `200`, `400`, `401`, `403`, `404`, `409`, `413`, `415`, `429`, `503` |
+| gRPC `adaskothebeast.yarax.v1.YaraXScanner` | `YaraXScan` | Optional HTTP/2 gRPC transport (`Grpc:Enabled=true`, optional dedicated `Grpc:Port`) exposing `ScanBytes`, `ScanStream`, `ScanReference`, `GetRulesInfo`, and `GetRulesStatus` with `yarax-error` status trailers. | `OK`, `InvalidArgument`, `Unauthenticated`, `PermissionDenied`, `NotFound`, `FailedPrecondition`, `ResourceExhausted`, `DeadlineExceeded`, `Unavailable` |
 | `GET /api/v1/yarax/rules` | `YaraXScan` | Full metadata for every loaded rule (`YaraXRulesInfo`). | `200`, `401`, `403`, `429`, `503` |
 | `GET /api/v1/yarax/rules/status` | `YaraXScan` | Lightweight active ruleset status: version, count, imports, `loadedAtUtc`, and `forgeManifest`. | `200`, `401`, `403`, `429`, `503` |
 | `POST /api/v1/yarax/rules/reload` | `YaraXAdmin` | Reload rules immediately from disk / mounted folder. | `200`, `400`, `401`, `403`, `429`, `500` |
@@ -353,9 +360,21 @@ docker run --rm -p 127.0.0.1:8080:8080 -e ASPNETCORE_ENVIRONMENT=Development -v 
 docker build -f src/AdaskoTheBeAsT.YaraX.WebApi/Dockerfile.debian -t adaskothebeast/yarax-webapi:debian .
 docker run --rm -p 127.0.0.1:8080:8080 -e ASPNETCORE_ENVIRONMENT=Development -v /yara-rules:/app/rules:ro adaskothebeast/yarax-webapi:debian
 
-# 🪟 Windows — Nano Server (Windows Docker engine)
+# 🪟 Windows — Nano Server (Windows Docker engine; Windows NAT does not accept a host IP prefix on -p)
 docker build -f src/AdaskoTheBeAsT.YaraX.WebApi/Dockerfile -t adaskothebeast/yarax-webapi:latest .
-docker run --rm -p 127.0.0.1:8080:8080 -e ASPNETCORE_ENVIRONMENT=Development -v C:\yara-rules:C:\app\rules:ro adaskothebeast/yarax-webapi:latest
+docker run --rm -p 8080:8080 -e ASPNETCORE_ENVIRONMENT=Development -v C:\yara-rules:C:\app\rules:ro adaskothebeast/yarax-webapi:latest
+
+# ⚡ Dual-port REST (8080) + HTTP/2 gRPC (8081) with a read-only zero-copy staging mount (Windows example)
+docker run --rm -p 8080:8080 -p 8081:8081 `
+  -e ASPNETCORE_ENVIRONMENT=Development `
+  -e Grpc__Enabled=true `
+  -e Grpc__Port=8081 `
+  -e YaraXPayloadStores__FileSystem__0__StoreName=staging `
+  -e YaraXPayloadStores__FileSystem__0__RootDirectory=C:\app\staging `
+  -e YaraXPayloadStores__FileSystem__0__ReadMode=DirectLocalFileMmap `
+  -v C:\yara-rules:C:\app\rules:ro `
+  -v C:\staging:C:\app\staging:ro `
+  adaskothebeast/yarax-webapi:latest
 ```
 
 > 💡 For production container runs, omit `ASPNETCORE_ENVIRONMENT=Development` (or set `Production`) and supply `AllowedHosts`, `AzureAd__TenantId`, `AzureAd__ClientId`, `AzureAd__Audience`, and TLS/reverse-proxy settings (`Https__*`, `ForwardedHeaders__*`).
@@ -410,11 +429,22 @@ Inject `IYaraXScannerService` to scan `ReadOnlyMemory<byte>`, files on disk, or 
 | `YaraForge:EnforceOutboundUrlValidation` | `true` | Restricts outbound YARA Forge calls/redirects to public HTTPS GitHub hosts (SSRF protection). |
 | `YaraForge:MaxDownloadBytes` | `268435456` (256 MiB) | Maximum allowed YARA Forge archive download size. |
 
+### Key `Grpc:*` & `YaraXPayloadStores:FileSystem` Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `Grpc:Enabled` | `false` | Enables the gRPC `adaskothebeast.yarax.v1.YaraXScanner` service in `WebApi`. |
+| `Grpc:Port` | `null` | Optional dedicated HTTP/2 (`h2c`) port (e.g. `8081`) for plain-HTTP dual-port Kestrel alongside `Grpc:HttpPort` (`8080`). |
+| `Grpc:HttpPort` | `8080` | HTTP/1.1 REST + health probe port when `Grpc:Port` dual-port mode is active. |
+| `Grpc:MaxReceiveMessageSizeBytes` | `null` | Overrides max incoming gRPC message size (defaults to `min(MaxInMemoryScanBytes, MaxFileBytes) + 64 KiB`). |
+| `Grpc:MaxSendMessageSizeBytes` | `16777216` | Maximum outbound gRPC response message size (16 MiB). |
+| `YaraXPayloadStores:FileSystem` | `[]` | Array of filesystem stores (`StoreName`, `RootDirectory`, `ReadMode`: `StreamToSpool` default or `DirectLocalFileMmap`, `ComputeSha256Metadata`). |
+
 > 📊 **Optional OpenTelemetry:** Tracing, metrics (`yarax.scans.total`, `yarax.scan.duration`, `yarax.scan.bytes`, `yarax.spool.*`), and log export are disabled by default (`OpenTelemetry:Enabled=false`). Enable with `OpenTelemetry:Enabled=true` and configure `OpenTelemetry:OtlpEndpoint` and/or `OpenTelemetry:AzureMonitorConnectionString`.
 
 ---
 
-## 🔌 Typed HTTP Client & `IUploadScanner` Integration
+## 🔌 Typed HTTP & gRPC Clients & `IUploadScanner` Integration
 
 ### Typed HTTP Client (`IYaraXScannerClient`)
 
@@ -429,11 +459,36 @@ builder.Services.AddYaraXHttpClient(options =>
     options.Authentication.UseManagedIdentity = true;
     options.Authentication.Scope = "api://<api-client-id>/.default";
 });
+
+// Supports ScanBytesAsync, ScanStreamAsync (leaves caller stream open), and ScanReferenceAsync:
+var refResult = await httpClient.ScanReferenceAsync(new YaraXScanReferenceRequest
+{
+    StoreName = "staging",
+    ObjectKey = "uploads/file-001.bin",
+});
+```
+
+### Typed gRPC Client (`IYaraXGrpcScannerClient`)
+
+```csharp
+builder.Services.AddYaraXGrpcClient(options =>
+{
+    options.Url = "http://127.0.0.1:8081"; // or https://yarax-grpc.internal.example.com
+    options.Timeout = TimeSpan.FromSeconds(60);
+    options.ChunkSizeBytes = 64 * 1024;
+
+    // Optional Microsoft Entra ID M2M authentication (leave Enabled = false for local Development)
+    options.Authentication.Enabled = true;
+    options.Authentication.UseManagedIdentity = true;
+    options.Authentication.Scope = "api://<api-client-id>/.default";
+});
+
+// Supports ScanBytesAsync, non-disposing chunked ScanStreamAsync, ScanReferenceAsync, and rules queries.
 ```
 
 ### Drop-In Adapter for `AdaskoTheBeAsT.FileTransfer` (`IUploadScanner`)
 
-Both `IYaraXScannerService` (in-process) and `IYaraXScannerClient` (HTTP) multi-target `net11.0;net10.0` and leave caller streams open, making integration trivial:
+`IYaraXScannerService` (in-process), `IYaraXScannerClient` (HTTP), and `IYaraXGrpcScannerClient` (gRPC) all multi-target `net11.0;net10.0` and leave caller streams open, making integration trivial:
 
 ```csharp
 public sealed class YaraXUploadScanner(IYaraXScannerService scanner) : IUploadScanner
@@ -471,6 +526,63 @@ public sealed class YaraXUploadScanner(IYaraXScannerService scanner) : IUploadSc
 
 ---
 
+## 🏛️ Architecture & ADRs
+
+`AdaskoTheBeAsT.YaraX` keeps the native scanning engine (`IYaraXScannerService`, `YaraXSpoolAdmissionGate`, and zero-downtime hot reload in `AdaskoTheBeAsT.YaraX.Interop`) decoupled from transport and storage concerns. Architectural decisions (implemented and planned) are recorded in [`docs/adr/`](docs/adr/README.md):
+
+```mermaid
+flowchart LR
+    subgraph Current["Implemented Today (ADRs 0001-0007)"]
+        InProc["In-Process Host<br/>AddYaraXInterop()"]
+        HttpClient["AdaskoTheBeAsT.YaraX.Client.Http<br/>& HTTP Callers"]
+        WebApiHttp["WebApi REST (HTTP)<br/>POST /scan, /scan/bytes, /scan/reference"]
+        GrpcClient["AdaskoTheBeAsT.YaraX.Client.Grpc<br/>ScanBytes, ScanStream, ScanReference"]
+        SidecarVol["Storage.FileSystem<br/>:ro Sidecar Mount (mmap) / StreamToSpool"]
+    end
+
+    subgraph ProposedAsync["Proposed — ADR 0008 (Async Multi-Cloud)"]
+        CloudQ["Job Queue<br/>Service Bus / SQS / Pub/Sub"]
+        WorkerHost["YaraX.Worker (KEDA)<br/>Read-only Blob / S3 / GCS"]
+        VerdictSink["Verdict Topic/Queue<br/>or Webhook Callback"]
+    end
+
+    subgraph Core["Core Engine (AdaskoTheBeAsT.YaraX.Interop)"]
+        Service["IYaraXScannerService<br/>RAM <= 4 MiB | Local Spool > 4 MiB<br/>Thread-Affine Worker Pool"]
+        Rules["YaraXRulesProvider<br/>Zero-Downtime Hot Reload<br/>& YARA Forge Sync"]
+        Native["VirusTotal YARA-X 1.25.0<br/>(Windows / Linux glibc / Alpine musl)"]
+    end
+
+    InProc --> Service
+    HttpClient --> WebApiHttp
+    WebApiHttp --> Service
+    WebApiHttp --> SidecarVol
+    GrpcClient --> Service
+    GrpcClient --> SidecarVol
+    SidecarVol --> Service
+
+    CloudQ -.->|"ADR 0008"| WorkerHost
+    WorkerHost -.->|"ADR 0008"| Service
+    WorkerHost -.->|"ADR 0008"| VerdictSink
+
+    Rules --> Service
+    Service --> Native
+```
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [ADR 0001](docs/adr/0001-modular-package-topology-and-aot-contracts.md) | Modular package topology, multi-targeting, and AOT-friendly contracts | Accepted |
+| [ADR 0002](docs/adr/0002-process-pinned-native-interop-and-cross-platform-binaries.md) | Process-pinned native interop and multi-platform container binaries | Accepted |
+| [ADR 0003](docs/adr/0003-thread-affine-worker-pool-and-direct-to-spool-pipeline.md) | Thread-affine worker pool and bounded direct-to-spool scan pipeline | Accepted |
+| [ADR 0004](docs/adr/0004-zero-downtime-hot-reload-and-yara-forge-sync.md) | Zero-downtime hot reload and precompiled YARA Forge synchronization | Accepted |
+| [ADR 0005](docs/adr/0005-owasp-hardened-webapi-and-entra-id-auth.md) | OWASP-hardened Web API, fail-closed Entra ID auth, and strict body limits | Accepted |
+| [ADR 0006](docs/adr/0006-resilient-typed-http-client-and-observability.md) | Stream-safe resilient HTTP client and zero-dependency core telemetry | Accepted |
+| [ADR 0007](docs/adr/0007-reference-payload-stores-local-mount-and-grpc-transport.md) | Reference-based payload stores (`IYaraXPayloadStore`), read-only local mount fast path, and gRPC transport | Accepted |
+| [ADR 0008](docs/adr/0008-async-multicloud-worker-and-verdict-callbacks.md) | Async multi-cloud scanning worker (Azure Blob, AWS S3, GCS) and broker/webhook verdict delivery | Proposed |
+
+See [`docs/adr/README.md`](docs/adr/README.md) for the full ADR index, architecture overview, and phased rollout plan.
+
+---
+
 ## 🧱 Native Library Compatibility
 
 `AdaskoTheBeAsT.YaraX.Interop` bundles prebuilt `x64` YARA-X `1.25.0` C API binaries for Windows, Linux glibc, and Alpine musl:
@@ -494,7 +606,7 @@ Rebuild the Linux native libraries from any YARA-X release tag via Docker:
 ## 🛠️ Local Development
 
 ```powershell
-# Clean build (all 10 projects across net10.0 & net11.0)
+# Clean build (all 13 projects across net10.0 & net11.0)
 dotnet build AdaskoTheBeAsT.YaraX.slnx --no-incremental
 
 # Run the full xUnit v3 + Reqnroll + Alba test suite (unit + integration)
@@ -514,6 +626,9 @@ The C# adapter is licensed under MIT. The bundled YARA-X native libraries are li
 | --- | --- | --- |
 | `AdaskoTheBeAsT.YaraX.Contracts` | `MIT` | Original C# contracts and AOT JSON serializer context. |
 | `AdaskoTheBeAsT.YaraX.Client.Http` | `MIT` | Original C# typed HTTP client and auth/resilience handlers. |
+| `AdaskoTheBeAsT.YaraX.Client.Grpc` | `MIT` | Original C# typed gRPC client, protobuf contract, and Entra ID auth helpers. |
+| `AdaskoTheBeAsT.YaraX.Storage.Abstractions` | `MIT` | Original C# payload store abstractions and reference scanning orchestration. |
+| `AdaskoTheBeAsT.YaraX.Storage.FileSystem` | `MIT` | Original C# hardened filesystem payload store with optional zero-copy local mmap support. |
 | `AdaskoTheBeAsT.YaraX.Interop` | `MIT AND BSD-3-Clause` | Original C# wrapper (`MIT`) + bundled YARA-X native binaries (`BSD-3-Clause`) + `THIRD-PARTY-NOTICES.txt`. |
 | `AdaskoTheBeAsT.YaraX.RuleSync` | `MIT AND BSD-3-Clause` | Standalone `.NET` CLI tool (`MIT`) + bundled YARA-X native binaries (`BSD-3-Clause`) + `THIRD-PARTY-NOTICES.txt`. |
 

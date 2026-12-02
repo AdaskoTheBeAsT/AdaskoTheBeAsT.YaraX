@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AdaskoTheBeAsT.Interop.Execution.AspNetCore;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Interop;
+using AdaskoTheBeAsT.YaraX.Storage.Abstractions;
 using AdaskoTheBeAsT.YaraX.WebApi.Middleware;
 using AdaskoTheBeAsT.YaraX.WebApi.Security;
 using Asp.Versioning;
@@ -116,6 +117,19 @@ public static class YaraXEndpoints
             .Accepts<YaraXScanBytesRequest>("application/json")
             .Produces<YaraXScanResult>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithExecutionExceptionHandling("YARA worker unavailable.");
+
+        scanGroup.MapPost("/scan/reference", HandleScanReferenceAsync)
+            .WithMetadata(new RequiredContentTypeMetadata("application/json"))
+            .Accepts<YaraXScanReferenceRequest>("application/json")
+            .Produces<YaraXReferenceScanResult>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
@@ -272,48 +286,35 @@ public static class YaraXEndpoints
         return TypedResults.Ok(result);
     }
 
+    private static async Task<Results<Ok<YaraXReferenceScanResult>, ProblemHttpResult>> HandleScanReferenceAsync(
+        YaraXScanReferenceRequest request,
+        IYaraXReferenceScannerService referenceScanner,
+        IOptions<YaraXConfiguration> configOptions,
+        CancellationToken cancellationToken)
+    {
+        var validationError = ValidateScanOptions(request.Options, configOptions.Value);
+        if (validationError is not null)
+        {
+            return validationError;
+        }
+
+        var result = await referenceScanner
+            .ScanReferenceAsync(request, cancellationToken)
+            .ConfigureAwait(false);
+        return TypedResults.Ok(result);
+    }
+
     private static ProblemHttpResult? ValidateScanOptions(
         YaraXScanOptions? options,
         YaraXConfiguration config)
     {
-        if (options is null)
-        {
-            return null;
-        }
-
-        if (options.TimeoutSeconds.HasValue)
-        {
-            var maxTimeout = config.ScanTimeoutSeconds > 0
-                ? config.ScanTimeoutSeconds
-                : config.DefaultExecutionTimeoutSeconds;
-            if (options.TimeoutSeconds.Value <= 0
-                || options.TimeoutSeconds.Value > maxTimeout)
-            {
-                return TypedResults.Problem(
-                    detail:
-                    "Requested timeoutSeconds must be positive and within the server-configured scan timeout ceiling.",
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid scan options.");
-            }
-        }
-
-        if (options.MaxMatchesPerPattern.HasValue)
-        {
-            var maxMatchesCeiling = config.MaxMatchesPerPattern > 0
-                ? config.MaxMatchesPerPattern
-                : 10_000;
-            if (options.MaxMatchesPerPattern.Value <= 0
-                || options.MaxMatchesPerPattern.Value > maxMatchesCeiling)
-            {
-                return TypedResults.Problem(
-                    detail:
-                    "Requested maxMatchesPerPattern must be positive and within the server-configured match ceiling.",
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid scan options.");
-            }
-        }
-
-        return null;
+        var detail = YaraXScanOptionsValidator.Validate(options, config);
+        return detail is null
+            ? null
+            : TypedResults.Problem(
+                detail: detail,
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid scan options.");
     }
 
     private static YaraXScanOptions? BuildScanOptions(

@@ -20,6 +20,7 @@ public sealed class YaraXScannerClient : IYaraXScannerClient
     internal const string RulesSyncEndpointPath = "api/v1/yarax/rules/sync";
     internal const string ScanStreamEndpointPath = "api/v1/yarax/scan";
     internal const string ScanBytesEndpointPath = "api/v1/yarax/scan/bytes";
+    internal const string ScanReferenceEndpointPath = "api/v1/yarax/scan/reference";
 
     private readonly HttpClient _httpClient;
     private readonly IOptionsMonitor<YaraXClientOptions> _optionsMonitor;
@@ -230,6 +231,38 @@ public sealed class YaraXScannerClient : IYaraXScannerClient
 
         return result
                ?? throw new InvalidOperationException("Response content from YARA scan endpoint was null.");
+    }
+
+    public async Task<YaraXReferenceScanResult> ScanReferenceAsync(
+        YaraXScanReferenceRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var requestUri = BuildEndpointUri(ScanReferenceEndpointPath);
+        using var content = JsonContent.Create(
+            request,
+            YaraXClientJsonSerializerContext.Default.YaraXScanReferenceRequest);
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, requestUri)
+        {
+            Content = content,
+        };
+        httpRequest.Options.Set(YaraXHttpRequestOptions.AllowRetryKey, value: true);
+
+        using var response = await _httpClient
+            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+
+        await EnsureSuccessOrThrowAsync(response, cancellationToken).ConfigureAwait(false);
+
+        var result = await response.Content
+            .ReadFromJsonAsync(
+                YaraXClientJsonSerializerContext.Default.YaraXReferenceScanResult,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return result
+               ?? throw new InvalidOperationException("Response content from YARA scan/reference endpoint was null.");
     }
 
     internal static async Task EnsureSuccessOrThrowAsync(

@@ -10,6 +10,7 @@ using AdaskoTheBeAsT.YaraX.WebApi.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
@@ -37,6 +38,9 @@ internal static class KestrelAndHostingExtensions
         var limits = new KestrelLimitsSettings();
         builder.Configuration.GetSection(KestrelLimitsSettings.SectionName).Bind(limits);
 
+        var grpcSettings = new GrpcSettings();
+        builder.Configuration.GetSection(GrpcSettings.SectionName).Bind(grpcSettings);
+
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.AddServerHeader = limits.AddServerHeader;
@@ -48,6 +52,19 @@ internal static class KestrelAndHostingExtensions
             options.Limits.MaxRequestBodySize = Math.Max(1024, limits.DefaultMaxRequestBodySize);
             options.Limits.MaxRequestHeadersTotalSize = Math.Max(1024, limits.MaxRequestHeadersTotalSize);
             options.Limits.MaxRequestHeaderCount = Math.Max(10, limits.MaxRequestHeaderCount);
+
+            if (grpcSettings.Enabled
+                && grpcSettings.Port.HasValue
+                && GrpcExtensions.IsValidGrpcSettings(grpcSettings))
+            {
+                // Dedicated plain-HTTP dual-port mode: HTTP/1.1 for REST + health probes and HTTP/2 (h2c) for gRPC.
+                options.ListenAnyIP(
+                    grpcSettings.HttpPort,
+                    static listenOptions => listenOptions.Protocols = HttpProtocols.Http1);
+                options.ListenAnyIP(
+                    grpcSettings.Port.Value,
+                    static listenOptions => listenOptions.Protocols = HttpProtocols.Http2);
+            }
         });
     }
 

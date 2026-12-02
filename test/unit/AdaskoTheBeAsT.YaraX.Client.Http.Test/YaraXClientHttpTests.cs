@@ -303,6 +303,88 @@ public sealed class YaraXClientHttpTests
     }
 
     [Fact]
+    public async Task ScanReferenceAsync_PostsJsonRequestAndDeserializesReferenceResultAsync()
+    {
+        Uri? capturedUri = null;
+        string? capturedBody = null;
+        string? capturedContentType = null;
+
+        using var handler = new DelegateHttpMessageHandler(async (
+            request,
+            cancellationToken) =>
+        {
+            capturedUri = request.RequestUri;
+            capturedContentType = request.Content?.Headers.ContentType?.MediaType;
+            capturedBody = request.Content is not null
+                ? await request.Content.ReadAsStringAsync(cancellationToken)
+                : null;
+
+            var referenceResult = new YaraXReferenceScanResult
+            {
+                StoreName = "staging-mount",
+                ObjectKey = "2026/sample.bin",
+                ScannedVersion = "256:638800000000000000",
+                RulesVersion = 7,
+                ScanResult = new YaraXScanResult
+                {
+                    ScannedBytes = 256,
+                    DurationMilliseconds = 1.4,
+                    Matches =
+                    [
+                        new YaraXRuleMatch
+                        {
+                            Identifier = "SmokeRule",
+                            Namespace = "default",
+                        },
+                    ],
+                },
+            };
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(referenceResult),
+                    Encoding.UTF8,
+                    "application/json"),
+            };
+        });
+
+        using var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://scanner.local/sub/"),
+        };
+        var client = new YaraXScannerClient(httpClient, new StaticOptionsMonitor(new YaraXClientOptions()));
+
+        var response = await client.ScanReferenceAsync(
+            new YaraXScanReferenceRequest
+            {
+                StoreName = "staging-mount",
+                ObjectKey = "2026/sample.bin",
+                ExpectedVersion = "256:638800000000000000",
+                ExpectedLength = 256,
+                Options = new YaraXScanOptions
+                {
+                    FastScan = true,
+                },
+            },
+            TestContext.Current.CancellationToken);
+
+        capturedUri.Should().Be(new Uri("https://scanner.local/sub/api/v1/yarax/scan/reference"));
+        capturedContentType.Should().Be("application/json");
+        capturedBody.Should().Contain("staging-mount");
+        capturedBody.Should().Contain("2026/sample.bin");
+        response.StoreName.Should().Be("staging-mount");
+        response.ObjectKey.Should().Be("2026/sample.bin");
+        response.ScannedVersion.Should().Be("256:638800000000000000");
+        response.RulesVersion.Should().Be(7);
+        response.ScanResult.IsMatch.Should().BeTrue();
+        response.ScanResult.Matches.Should().ContainSingle().Which.Identifier.Should().Be("SmokeRule");
+
+        Func<Task> nullAct = async () => await client.ScanReferenceAsync(null!, TestContext.Current.CancellationToken);
+        await nullAct.Should().ThrowAsync<ArgumentNullException>();
+    }
+
+    [Fact]
     public async Task ErrorResponses_WithNonJsonBody_FallBackToStatusAndRawBodyAsync()
     {
         using var handler = new DelegateHttpMessageHandler((

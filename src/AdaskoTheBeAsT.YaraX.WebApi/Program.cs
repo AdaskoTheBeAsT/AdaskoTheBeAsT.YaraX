@@ -6,6 +6,8 @@ using AdaskoTheBeAsT.Interop.Execution.AspNetCore;
 using AdaskoTheBeAsT.Interop.Execution.Hosting;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Interop;
+using AdaskoTheBeAsT.YaraX.Storage.Abstractions;
+using AdaskoTheBeAsT.YaraX.Storage.FileSystem;
 using AdaskoTheBeAsT.YaraX.WebApi.Endpoints;
 using AdaskoTheBeAsT.YaraX.WebApi.Extensions;
 using AdaskoTheBeAsT.YaraX.WebApi.Middleware;
@@ -61,6 +63,9 @@ public class Program
         builder.Services.AddOptions<YaraXConfiguration>().BindConfiguration(nameof(YaraXConfiguration));
         builder.AddResilientYaraForgeHttpClient();
         builder.Services.AddYaraXInterop();
+        builder.Services.AddYaraXReferenceScanning();
+        builder.Services.AddYaraXFileSystemPayloadStores(builder.Configuration);
+        var grpcSettings = builder.AddYaraXGrpc();
 
         var app = builder.Build();
 
@@ -72,6 +77,7 @@ public class Program
             httpsSettings,
             rateLimiterSettings,
             openApiSettings,
+            grpcSettings,
             otelInfo);
 
         app.Run();
@@ -149,6 +155,7 @@ public class Program
         HttpsSettings httpsSettings,
         RateLimiterSettings rateLimiterSettings,
         OpenApiSettings openApiSettings,
+        GrpcSettings grpcSettings,
         OpenTelemetryExtensions.OpenTelemetryActivationInfo otelInfo)
     {
         var startupLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<Program>();
@@ -160,7 +167,7 @@ public class Program
         otelInfo.LogIfEnabled(startupLogger);
 
         ConfigureEdgeMiddleware(app, forwardedHeadersSettings, httpsSettings, corsSettings);
-        ConfigureSecurityAndEndpointMiddleware(app, authSettings, rateLimiterSettings, openApiSettings);
+        ConfigureSecurityAndEndpointMiddleware(app, authSettings, rateLimiterSettings, openApiSettings, grpcSettings);
     }
 #pragma warning restore S107
 
@@ -204,7 +211,8 @@ public class Program
         WebApplication app,
         AuthenticationSettings authSettings,
         RateLimiterSettings rateLimiterSettings,
-        OpenApiSettings openApiSettings)
+        OpenApiSettings openApiSettings,
+        GrpcSettings grpcSettings)
     {
         if (authSettings.Enabled)
         {
@@ -228,5 +236,9 @@ public class Program
         app.MapYaraXOpenApi(openApiSettings, authSettings);
         app.MapYaraXHealthProbes();
         app.MapYaraXEndpoints();
+        if (grpcSettings.Enabled)
+        {
+            app.MapYaraXGrpcEndpoints();
+        }
     }
 }

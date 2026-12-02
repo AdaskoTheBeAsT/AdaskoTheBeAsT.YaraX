@@ -5,7 +5,7 @@
 #   docker run --rm -p 127.0.0.1:8080:8080 -v C:\path\to\rules:C:\app\rules:ro adaskothebeast/yarax-webapi
 # Run with built-in YARA Forge auto-update (Core / Extended / Full) cached in a writable mounted folder:
 #   docker run --rm -p 127.0.0.1:8080:8080 -v C:\path\to\rules:C:\app\rules -e YaraXConfiguration__YaraForge__AutoUpdate=true -e YaraXConfiguration__YaraForge__Package=Core adaskothebeast/yarax-webapi
-ARG BASE_IMAGE=adaskothebeast/nanoserver:aspnet-x64-11.0.0-ltsc2025-v2.2.1
+ARG BASE_IMAGE=adaskothebeast/nanoserver:aspnet-x64-11.0.0-ltsc2025-v3.0.0
 FROM mcr.microsoft.com/dotnet/sdk:11.0-windowsservercore-ltsc2025 AS build
 
 SHELL ["cmd", "/S", "/C"]
@@ -15,13 +15,19 @@ WORKDIR C:\src
 COPY Directory.Build.props Directory.Build.targets DeterministicBuild.targets stylecop.json SecurityCodeScan.config.yml .editorconfig global.json ./
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/AdaskoTheBeAsT.YaraX.Contracts.csproj src/AdaskoTheBeAsT.YaraX.Contracts/
 COPY src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/
+COPY src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/AdaskoTheBeAsT.YaraX.Storage.FileSystem.csproj src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/
 COPY src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj src/AdaskoTheBeAsT.YaraX.WebApi/
 
 RUN dotnet restore src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj -r win-x64
 
+COPY THIRD-PARTY-NOTICES.txt ./
 COPY lib/yara_x_capi.dll lib/yara_x_capi.dll
+COPY src/Shared/ src/Shared/
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/ src/AdaskoTheBeAsT.YaraX.Contracts/
 COPY src/AdaskoTheBeAsT.YaraX.Interop/ src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/ src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/
+COPY src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/ src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/
 COPY src/AdaskoTheBeAsT.YaraX.WebApi/ src/AdaskoTheBeAsT.YaraX.WebApi/
 
 RUN dotnet publish src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj `
