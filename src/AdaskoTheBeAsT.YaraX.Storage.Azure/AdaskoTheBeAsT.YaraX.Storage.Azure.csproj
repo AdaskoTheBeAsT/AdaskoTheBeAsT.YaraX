@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>AdaskoTheBeAsT.YaraX.Storage.Azure</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Storage.Azure</Title>
+    <Description>Azure Blob Storage payload store, Service Bus and Storage Queue scan job sources, Event Grid BlobCreated adapter, Service Bus verdict sink, and opt-in Blob Index Tag post-scan action for AdaskoTheBeAsT.YaraX.</Description>
+    <PackageTags>yara;yara-x;virustotal;azure;blob;servicebus;queue;eventgrid;security;malware;scanner</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
+    <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
+    <PackageReference Include="Azure.Storage.Queues" Version="12.28.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.Abstractions\AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

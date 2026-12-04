@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>AdaskoTheBeAsT.YaraX.Storage.GoogleCloud</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Storage.GoogleCloud</Title>
+    <Description>Google Cloud Storage payload store, Cloud Pub/Sub scan job source, GCS OBJECT_FINALIZE adapter, Pub/Sub verdict sink, and opt-in GCS metadata post-scan action for AdaskoTheBeAsT.YaraX.</Description>
+    <PackageTags>yara;yara-x;virustotal;gcp;google-cloud;gcs;pubsub;security;malware;scanner</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Cloud.PubSub.V1" Version="3.40.0" />
+    <PackageReference Include="Google.Cloud.Storage.V1" Version="5.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.Abstractions\AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -13,11 +13,11 @@ This directory records architectural decisions for **AdaskoTheBeAsT.YaraX** — 
 | [0005](0005-owasp-hardened-webapi-and-entra-id-auth.md) | OWASP-hardened Web API, fail-closed Entra ID auth, and strict body limits | Accepted | Web API Security |
 | [0006](0006-resilient-typed-http-client-and-observability.md) | Stream-safe resilient HTTP client and zero-dependency core telemetry | Accepted | Client SDK & Telemetry |
 | [0007](0007-reference-payload-stores-local-mount-and-grpc-transport.md) | Reference-based payload stores, read-only local mount fast path, and gRPC transport | Accepted | Transport, Storage & gRPC |
-| [0008](0008-async-multicloud-worker-and-verdict-callbacks.md) | Async multi-cloud scanning worker (Azure, AWS, GCP) and verdict delivery | Proposed | Worker, Cloud Stores & Callbacks |
+| [0008](0008-async-multicloud-worker-and-verdict-callbacks.md) | Async multi-cloud scanning worker (Azure, AWS, GCP) and verdict delivery | Accepted | Worker, Cloud Stores & Callbacks |
 
-## Architecture Overview (Current & Proposed Paths)
+## Architecture Overview
 
-Every existing (ADRs 0001–0006) and proposed (ADRs 0007–0008) integration converges on the exact same core engine (`IYaraXScannerService`, `YaraXSpoolAdmissionGate`, `YaraXRulesProvider`, and `YaraXTelemetry` in `AdaskoTheBeAsT.YaraX.Interop`):
+Every integration across ADRs 0001–0008 converges on the exact same core engine (`IYaraXScannerService`, `YaraXSpoolAdmissionGate`, `YaraXRulesProvider`, and `YaraXTelemetry` in `AdaskoTheBeAsT.YaraX.Interop`):
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ flowchart LR
         Mount["Storage.FileSystem (ADR 0007)<br/>:ro Sidecar Mount (zero-copy mmap)<br/>or Network Mount (StreamToSpool)"]
     end
 
-    subgraph AsyncPath["Async Multi-Cloud Worker (ADR 0008 Proposed)"]
+    subgraph AsyncPath["Async Multi-Cloud Worker (ADR 0008 Accepted)"]
         JobQ["Cloud Job Queue<br/>Service Bus / SQS / Pub/Sub"]
         Worker["AdaskoTheBeAsT.YaraX.Worker<br/>(KEDA scaled, read-only store auth)"]
         CloudStore["Cloud Quarantine Store<br/>Azure Blob / AWS S3 / GCS"]
@@ -69,8 +69,7 @@ flowchart LR
 - **Proposed**: Design agreed in principle and ready for review or incremental implementation.
 - **Superseded**: Replaced by a newer ADR (linked in the status line).
 
-## Rollout Sequence (Implemented & Proposed)
+## Rollout Sequence (Completed)
 
 1. **ADR 0007 — Completed (`ScanReference`, `Storage.FileSystem`, & gRPC transport):** Added `YaraXScanReferenceRequest` / `YaraXReferenceScanResult` to `Contracts`, shipped `Storage.Abstractions`, `Storage.FileSystem` (`StreamToSpool` default + opt-in `DirectLocalFileMmap` for read-only sidecar mounts), `POST /api/v1/yarax/scan/reference`, gRPC `adaskothebeast.yarax.v1.YaraXScanner` on optional dual-port Kestrel HTTP/2, and `AdaskoTheBeAsT.YaraX.Client.Grpc`.
-2. **ADR 0008 — Next (`Worker` + Azure):** Add `YaraXScanJob` / `YaraXScanJobResult` to `Contracts`, create `AdaskoTheBeAsT.YaraX.Worker`, and ship `Storage.Azure` (Blob + Service Bus / Storage Queue + verdict topic/queue) and `Verdict.Webhook`.
-3. **ADR 0008 — Follow-up (AWS & GCP):** Plug `Storage.Aws` (S3 + SQS/SNS) and `Storage.GoogleCloud` (GCS + Pub/Sub) into the exact same worker abstractions.
+2. **ADR 0008 — Completed (`Worker`, Multi-Cloud Providers, & `Verdict.Webhook`):** Added `YaraXScanJob`, `YaraXScanJobResult`, `YaraXScanVerdict`, and `YaraXJobFailureCode` to `Contracts`; extended `Storage.Abstractions` with `IYaraXScanJobSource`, `IYaraXVerdictSink`, `IYaraXPostScanAction`, and `YaraXScanJobProcessor`; shipped modular `Storage.Azure` (Blob + Service Bus / Storage Queue + Event Grid), `Storage.Aws` (S3 + SQS + SNS + EventBridge), `Storage.GoogleCloud` (GCS + Pub/Sub), and `Verdict.Webhook` (HMAC-SHA256 / Entra ID + SSRF guard); and shipped headless `AdaskoTheBeAsT.YaraX.Worker` with provider-scoped builds (`YaraXWorkerProviders=azure|aws|gcp|webhook|none|all`) and hardened Dockerfiles.

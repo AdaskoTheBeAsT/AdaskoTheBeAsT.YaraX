@@ -56,6 +56,21 @@ public static class YaraXTelemetry
         unit: "{sync}",
         description: "Total number of YARA Forge synchronization operations by outcome.");
 
+    internal static readonly Counter<long> JobsTotal = Meter.CreateCounter<long>(
+        name: "yarax.jobs.total",
+        unit: "{job}",
+        description: "Total number of async YARA-X scan jobs processed by outcome.");
+
+    internal static readonly Histogram<double> JobDurationMilliseconds = Meter.CreateHistogram<double>(
+        name: "yarax.job.duration",
+        unit: "ms",
+        description: "End-to-end duration of async YARA-X scan jobs in milliseconds.");
+
+    internal static readonly Counter<long> VerdictsPublishedTotal = Meter.CreateCounter<long>(
+        name: "yarax.verdicts.published.total",
+        unit: "{verdict}",
+        description: "Total number of YARA-X job verdict publish attempts by sink and outcome.");
+
     private static readonly ObservableGauge<long> RulesVersionGauge = Meter.CreateObservableGauge(
         name: "yarax.rules.version",
         observeValue: ObserveRulesVersion,
@@ -81,6 +96,124 @@ public static class YaraXTelemetry
         description: "Aggregate queued YARA-X scan operations across workers.");
 
     private static MetricsSource? _activeMetricsSource;
+
+    public static Activity? StartJobActivity(
+        string operationName,
+        string? traceParent = null,
+        string? traceState = null,
+        string? jobId = null,
+        string? correlationId = null,
+        string? storeName = null)
+    {
+        var hasParent = !string.IsNullOrWhiteSpace(traceParent)
+                        && ActivityContext.TryParse(traceParent.Trim(), traceState, out var parentContext);
+        var activity = hasParent
+            ? ActivitySource.StartActivity(operationName, ActivityKind.Consumer, parentContext)
+            : ActivitySource.StartActivity(operationName, ActivityKind.Consumer);
+
+        if (activity is null)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(jobId))
+        {
+            activity.SetTag("yarax.job.id", jobId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(correlationId))
+        {
+            activity.SetTag("yarax.correlation.id", correlationId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(storeName))
+        {
+            activity.SetTag("yarax.store.name", storeName);
+        }
+
+        return activity;
+    }
+
+    public static Activity? StartVerdictPublishActivity(
+        string sinkName,
+        string jobId,
+        Contracts.YaraXScanVerdict verdict)
+    {
+        var activity = ActivitySource.StartActivity("yarax.verdict.publish", ActivityKind.Producer);
+        if (activity is null)
+        {
+            return null;
+        }
+
+        activity.SetTag("yarax.sink.name", sinkName);
+        activity.SetTag("yarax.job.id", jobId);
+        activity.SetTag("yarax.verdict", verdict.ToString());
+        return activity;
+    }
+
+    public static (string? TraceParent, string? TraceState) ExtractTraceContext(Activity? activity = null)
+    {
+        var current = activity ?? Activity.Current;
+        if (current is null)
+        {
+            return (null, null);
+        }
+
+        var traceParent = !string.IsNullOrWhiteSpace(current.Id)
+            ? current.Id
+            : null;
+        var traceState = !string.IsNullOrWhiteSpace(current.TraceStateString)
+            ? current.TraceStateString
+            : null;
+        return (traceParent, traceState);
+    }
+
+    public static void RecordJobOutcome(
+        Activity? activity,
+        string jobOutcome,
+        double durationMilliseconds,
+        Contracts.YaraXScanVerdict? verdict = null,
+        string? failureCode = null)
+    {
+        if (activity is not null)
+        {
+            if (verdict.HasValue)
+            {
+                activity.SetTag("yarax.verdict", verdict.Value.ToString());
+            }
+
+            if (!string.IsNullOrWhiteSpace(failureCode))
+            {
+                activity.SetTag("yarax.failure_code", failureCode);
+            }
+
+            var isError = string.Equals(jobOutcome, "failed", StringComparison.Ordinal)
+                          || string.Equals(jobOutcome, "dead_lettered", StringComparison.Ordinal)
+                          || string.Equals(jobOutcome, "retried", StringComparison.Ordinal);
+            activity.SetStatus(isError ? ActivityStatusCode.Error : ActivityStatusCode.Ok, jobOutcome);
+        }
+
+        var tag = new KeyValuePair<string, object?>(OutcomeTag, jobOutcome);
+        JobsTotal.Add(1, tag);
+        JobDurationMilliseconds.Record(durationMilliseconds, tag);
+    }
+
+    public static void RecordVerdictPublished(
+        Activity? activity,
+        string sinkName,
+        bool succeeded)
+    {
+        var publishOutcome = succeeded ? "success" : "error";
+        if (activity is not null)
+        {
+            activity.SetStatus(succeeded ? ActivityStatusCode.Ok : ActivityStatusCode.Error, publishOutcome);
+        }
+
+        VerdictsPublishedTotal.Add(
+            1,
+            new KeyValuePair<string, object?>("sink", sinkName),
+            new KeyValuePair<string, object?>(OutcomeTag, publishOutcome));
+    }
 
     internal static IDisposable RegisterMetricsSource(
         IYaraXRulesProvider rulesProvider,

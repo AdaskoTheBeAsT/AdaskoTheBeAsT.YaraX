@@ -45,7 +45,7 @@ public sealed class YaraForgeOutboundValidationHandler : DelegatingHandler
     }
 
 #pragma warning disable S3776 // Comprehensive IPv4/IPv6 SSRF range checks are kept flat for clarity.
-    internal static bool IsBlockedIpAddress(IPAddress address)
+    public static bool IsBlockedIpAddress(IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
 

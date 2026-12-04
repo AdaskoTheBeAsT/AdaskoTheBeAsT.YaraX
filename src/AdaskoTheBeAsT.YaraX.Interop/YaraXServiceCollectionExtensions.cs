@@ -27,6 +27,8 @@ public static class YaraXServiceCollectionExtensions
         }
 
         services.TryAddSingleton<YaraXSpoolAdmissionGate>();
+        services.TryAddSingleton<IYaraXSpoolCapacityMonitor>(static sp =>
+            sp.GetRequiredService<YaraXSpoolAdmissionGate>());
         services.TryAddSingleton<IYaraXRulesProvider, YaraXRulesProvider>();
         services.TryAddSingleton<IYaraForgeRuleSyncService, YaraForgeRuleSyncService>();
 

@@ -1,6 +1,6 @@
 # 0008: Async multi-cloud scanning worker (Azure, AWS, GCP) and verdict delivery
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 
 ## Context

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace AdaskoTheBeAsT.YaraX.Interop;
 
-internal sealed class YaraXSpoolAdmissionGate
+internal sealed class YaraXSpoolAdmissionGate : IYaraXSpoolCapacityMonitor
 {
     private const string SpoolPrefix = "scan-";
     private const string SpoolExtension = ".tmp";
@@ -30,7 +30,11 @@ internal sealed class YaraXSpoolAdmissionGate
 #pragma warning restore IDE0028
     }
 
-    internal long ReservedBytes
+    public long SpoolBudgetBytes => _configuration.Value.SpoolBudgetBytes;
+
+    public int MaxConcurrentSpools => _configuration.Value.MaxConcurrentSpools;
+
+    public long ReservedBytes
     {
         get
         {
@@ -41,7 +45,19 @@ internal sealed class YaraXSpoolAdmissionGate
         }
     }
 
-    internal int ActiveSpools
+    public long AvailableSpoolBytes
+    {
+        get
+        {
+            var budget = _configuration.Value.SpoolBudgetBytes;
+            lock (_gate)
+            {
+                return Math.Max(0L, budget - _reservedBytes);
+            }
+        }
+    }
+
+    public int ActiveSpools
     {
         get
         {
@@ -49,6 +65,18 @@ internal sealed class YaraXSpoolAdmissionGate
             {
                 return _activeSpools;
             }
+        }
+    }
+
+    public bool HasCapacity(long requiredBytes = 1)
+    {
+        var config = _configuration.Value;
+        var clampedRequest = Math.Max(0L, requiredBytes);
+
+        lock (_gate)
+        {
+            var available = config.SpoolBudgetBytes - _reservedBytes;
+            return _activeSpools < config.MaxConcurrentSpools && clampedRequest <= available;
         }
     }
 

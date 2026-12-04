@@ -32,7 +32,12 @@
     <Project Path="src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/AdaskoTheBeAsT.YaraX.Storage.FileSystem.csproj" />
+    <Project Path="src/AdaskoTheBeAsT.YaraX.Storage.Azure/AdaskoTheBeAsT.YaraX.Storage.Azure.csproj" />
+    <Project Path="src/AdaskoTheBeAsT.YaraX.Storage.Aws/AdaskoTheBeAsT.YaraX.Storage.Aws.csproj" />
+    <Project Path="src/AdaskoTheBeAsT.YaraX.Storage.GoogleCloud/AdaskoTheBeAsT.YaraX.Storage.GoogleCloud.csproj" />
+    <Project Path="src/AdaskoTheBeAsT.YaraX.Verdict.Webhook/AdaskoTheBeAsT.YaraX.Verdict.Webhook.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj" />
+    <Project Path="src/AdaskoTheBeAsT.YaraX.Worker/AdaskoTheBeAsT.YaraX.Worker.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.Client.Http/AdaskoTheBeAsT.YaraX.Client.Http.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.Client.Grpc/AdaskoTheBeAsT.YaraX.Client.Grpc.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.RuleSync/AdaskoTheBeAsT.YaraX.RuleSync.csproj" />
@@ -54,5 +59,11 @@
     <Project Path="test/unit/AdaskoTheBeAsT.YaraX.Client.Http.Test/AdaskoTheBeAsT.YaraX.Client.Http.Test.csproj" />
     <Project Path="test/unit/AdaskoTheBeAsT.YaraX.Client.Grpc.Test/AdaskoTheBeAsT.YaraX.Client.Grpc.Test.csproj" />
     <Project Path="test/unit/AdaskoTheBeAsT.YaraX.RuleSync.Test/AdaskoTheBeAsT.YaraX.RuleSync.Test.csproj" />
+    <Project Path="test/unit/AdaskoTheBeAsT.YaraX.Storage.Abstractions.Test/AdaskoTheBeAsT.YaraX.Storage.Abstractions.Test.csproj" />
+    <Project Path="test/unit/AdaskoTheBeAsT.YaraX.Storage.Azure.Test/AdaskoTheBeAsT.YaraX.Storage.Azure.Test.csproj" />
+    <Project Path="test/unit/AdaskoTheBeAsT.YaraX.Storage.Aws.Test/AdaskoTheBeAsT.YaraX.Storage.Aws.Test.csproj" />
+    <Project Path="test/unit/AdaskoTheBeAsT.YaraX.Storage.GoogleCloud.Test/AdaskoTheBeAsT.YaraX.Storage.GoogleCloud.Test.csproj" />
+    <Project Path="test/unit/AdaskoTheBeAsT.YaraX.Verdict.Webhook.Test/AdaskoTheBeAsT.YaraX.Verdict.Webhook.Test.csproj" />
+    <Project Path="test/unit/AdaskoTheBeAsT.YaraX.Worker.Test/AdaskoTheBeAsT.YaraX.Worker.Test.csproj" />
   </Folder>
 </Solution>

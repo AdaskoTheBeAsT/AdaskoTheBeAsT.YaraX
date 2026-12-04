@@ -1,0 +1,85 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</PublishRuntimeIdentifier>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <!-- Deployable headless queue-driven scanning worker; not published as a NuGet package. -->
+    <IsPackable>false</IsPackable>
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+
+    <!--
+      Cloud provider scoping (ADR 0008):
+        -p:YaraXWorkerProviders=all           (default: Azure + AWS + GCP + Webhook)
+        -p:YaraXWorkerProviders=azure         (Azure Blob / Service Bus / Storage Queue only)
+        -p:YaraXWorkerProviders=aws           (AWS S3 / SQS / SNS / EventBridge only)
+        -p:YaraXWorkerProviders=gcp           (Google Cloud Storage / Pub/Sub only)
+        -p:YaraXWorkerProviders=azure,webhook (Azure + Webhook sink)
+        -p:YaraXWorkerProviders=none          (FileSystem payload stores only)
+    -->
+    <YaraXWorkerProviders Condition="'$(YaraXWorkerProviders)' == ''">all</YaraXWorkerProviders>
+    <_YaraXProvidersNormalized>,$(YaraXWorkerProviders.ToLowerInvariant().Replace(';', ',').Replace(' ', '')),</_YaraXProvidersNormalized>
+    <IncludeAzureProvider Condition="'$(IncludeAzureProvider)' == '' And ($(_YaraXProvidersNormalized.Contains(',all,')) Or $(_YaraXProvidersNormalized.Contains(',azure,')))">true</IncludeAzureProvider>
+    <IncludeAwsProvider Condition="'$(IncludeAwsProvider)' == '' And ($(_YaraXProvidersNormalized.Contains(',all,')) Or $(_YaraXProvidersNormalized.Contains(',aws,')))">true</IncludeAwsProvider>
+    <IncludeGoogleCloudProvider Condition="'$(IncludeGoogleCloudProvider)' == '' And ($(_YaraXProvidersNormalized.Contains(',all,')) Or $(_YaraXProvidersNormalized.Contains(',gcp,')) Or $(_YaraXProvidersNormalized.Contains(',googlecloud,')))">true</IncludeGoogleCloudProvider>
+    <IncludeWebhookSink Condition="'$(IncludeWebhookSink)' == '' And ($(_YaraXProvidersNormalized.Contains(',all,')) Or $(_YaraXProvidersNormalized.Contains(',webhook,')))">true</IncludeWebhookSink>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IncludeAzureProvider)' == 'true'">
+    <DefineConstants>$(DefineConstants);YARAX_INCLUDE_AZURE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IncludeAwsProvider)' == 'true'">
+    <DefineConstants>$(DefineConstants);YARAX_INCLUDE_AWS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IncludeGoogleCloudProvider)' == 'true'">
+    <DefineConstants>$(DefineConstants);YARAX_INCLUDE_GCP</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IncludeWebhookSink)' == 'true'">
+    <DefineConstants>$(DefineConstants);YARAX_INCLUDE_WEBHOOK</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="4" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution.AspNetCore" Version="3.1.0" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Process" Version="1.21.0-rc.1" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IncludeAzureProvider)' == 'true'">
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop\AdaskoTheBeAsT.YaraX.Interop.csproj" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.Abstractions\AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.FileSystem\AdaskoTheBeAsT.YaraX.Storage.FileSystem.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IncludeAzureProvider)' == 'true'">
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.Azure\AdaskoTheBeAsT.YaraX.Storage.Azure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IncludeAwsProvider)' == 'true'">
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.Aws\AdaskoTheBeAsT.YaraX.Storage.Aws.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IncludeGoogleCloudProvider)' == 'true'">
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.GoogleCloud\AdaskoTheBeAsT.YaraX.Storage.GoogleCloud.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IncludeWebhookSink)' == 'true'">
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Verdict.Webhook\AdaskoTheBeAsT.YaraX.Verdict.Webhook.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="rules\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

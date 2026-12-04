@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>AdaskoTheBeAsT.YaraX.Storage.Aws</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Storage.Aws</Title>
+    <Description>Amazon S3 payload store, Amazon SQS scan job source, S3 Event Notification adapter, SQS/SNS/EventBridge verdict sinks, and opt-in S3 Object Tag post-scan action for AdaskoTheBeAsT.YaraX.</Description>
+    <PackageTags>yara;yara-x;virustotal;aws;s3;sqs;sns;eventbridge;security;malware;scanner</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.EventBridge" Version="4.1.0.3" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.3.1" />
+    <PackageReference Include="AWSSDK.SimpleNotificationService" Version="4.1.0.3" />
+    <PackageReference Include="AWSSDK.SQS" Version="4.1.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.Abstractions\AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>
