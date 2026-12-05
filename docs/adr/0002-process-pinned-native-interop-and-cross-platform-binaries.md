@@ -13,7 +13,8 @@ In addition, production .NET 10/11 deployments span Windows Nano Server, Debian/
 
 1. **Process-pinned native loading (`YaraXNativeLibrary`):**
    - Load `yara_x_capi` through `AdaskoTheBeAsT.Interop.Unmanaged.PinnedLibraryCache<string, YaraXNativeApi>`, keeping loaded native module handles pinned for the lifetime of the process.
-   - Wrap native FFI calls with `NativeExecutionGuard.EnterScope()` and pin managed callbacks (`MatchingRuleCallback`, console log, profiling iterators) using `DelegatePin` + `GCHandle`, capturing managed exceptions inside callback state so managed exceptions never unwind across the Rust FFI boundary.
+   - Use `NativeExecutionGuard.EnterScope()` by default. Callers with a trusted native library can opt out of the scan guard when creating a scanner.
+   - Register a static unmanaged matching callback once per scanner and use thread-local state for each synchronous scan. Keep console and profiling callbacks rooted for their native lifetime. Capture managed callback exceptions so they never unwind across the Rust FFI boundary.
    - Provide runtime platform detection on Linux to distinguish `linux-musl-x64` (Alpine) from `linux-x64` (glibc) automatically when resolving `libyara_x_capi.so`.
 2. **Bundled prebuilt x64 binaries with wide libc compatibility:**
    - **Windows x64 (`lib/yara_x_capi.dll` -> `runtimes/win-x64/native/`):** depends only on core Windows API sets (`kernel32`, `ntdll`, `bcryptprimitives`, `api-ms-win-core-synch-l1-2-0`), compatible with Windows Nano Server.

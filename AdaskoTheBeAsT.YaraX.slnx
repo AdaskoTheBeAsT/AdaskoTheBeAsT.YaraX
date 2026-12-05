@@ -27,6 +27,9 @@
     <File Path="stylecop.json" />
     <File Path="THIRD-PARTY-NOTICES.txt" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/AdaskoTheBeAsT.YaraX.Benchmarks/AdaskoTheBeAsT.YaraX.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/AdaskoTheBeAsT.YaraX.Contracts/AdaskoTheBeAsT.YaraX.Contracts.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj" />

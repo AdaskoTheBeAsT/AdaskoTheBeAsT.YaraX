@@ -432,6 +432,8 @@ builder.Services.AddYaraXInterop(options =>
 
 Inject `IYaraXScannerService` to scan `ReadOnlyMemory<byte>`, files on disk, or `Stream` instances. Streams are **never disposed** by the scanner; payloads larger than `MaxInMemoryScanBytes` are spooled directly to a temporary file under bounded admission control and deleted right after scanning.
 
+For in-process callers using a reusable `YaraXScanner`, `IsMatch` and `IsMatchFile` return a verdict without building match results. Use `ScanMatches` or `ScanFileMatches` to read selected fields from a scoped match view. `IdentifierEquals` and `NamespaceEquals` compare UTF-8 bytes directly. For a trusted native library, `rules.CreateScanner(useNativeExecutionGuard: false)` skips the Windows per-scan floating-point protection and error-dialog suppression. See the [three-package performance benchmarks](benchmarks/README.md).
+
 ### Key `YaraXConfiguration:*` Settings
 
 | Setting (`YaraXConfiguration:*`) | Default | Description |

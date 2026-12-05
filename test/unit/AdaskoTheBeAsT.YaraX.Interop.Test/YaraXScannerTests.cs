@@ -124,6 +124,117 @@ public sealed class YaraXScannerTests
     }
 
     [Fact]
+    public void IsMatch_TracksEachScanAndPreservesRuleSemantics()
+    {
+        using var rules = YaraXRules.Compile(
+            """
+            rule repeated {
+                strings:
+                    $token = "marker"
+                condition:
+                    #token == 2 and @token[2] == 7
+            }
+            """);
+        using var scanner = rules.CreateScanner();
+        scanner.SetFastScan(enabled: true);
+
+        scanner.IsMatch("marker marker"u8).Should().BeTrue();
+        scanner.IsMatch("marker"u8).Should().BeFalse();
+        scanner.IsMatch(ReadOnlySpan<byte>.Empty).Should().BeFalse();
+        scanner.Scan("marker marker"u8)
+            .Matches.Should()
+            .ContainSingle()
+            .Which.Patterns.Should()
+            .ContainSingle()
+            .Which.Matches.Should()
+            .HaveCount(2);
+    }
+
+    [Fact]
+    public void IsMatch_WithoutNativeGuard_AllocatesNoManagedMemory()
+    {
+        using var rules = YaraXRules.Compile(
+            """rule test_rule { strings: $token = "marker" condition: $token }""");
+        using var scanner = rules.CreateScanner(useNativeExecutionGuard: false);
+        _ = scanner.IsMatch("marker"u8);
+        _ = scanner.IsMatch("clean"u8);
+
+        var matches = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1_000; i++)
+        {
+            if (scanner.IsMatch("marker"u8)
+                && !scanner.IsMatch("clean"u8))
+            {
+                matches++;
+            }
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        matches.Should().Be(1_000);
+        allocated.Should().Be(0);
+    }
+
+    [Fact]
+    public void ScanMatches_ReadsSelectedDetailsAndKeepsOwnedResultsIndependent()
+    {
+        using var rules = YaraXRules.Compile(
+            """
+            rule first : selected { meta: severity = 7 condition: true }
+            rule second { condition: true }
+            """);
+        using var scanner = rules.CreateScanner();
+        var savedResult = scanner.Scan("prior"u8);
+        IReadOnlyList<YaraXMetadataEntry> metadata = [];
+        var callbackCount = 0;
+        var matched = scanner.ScanMatches(
+            ReadOnlySpan<byte>.Empty,
+            match =>
+            {
+                callbackCount++;
+                if (match.IdentifierEquals("first"u8))
+                {
+                    match.NamespaceEquals("default"u8).Should().BeTrue();
+                    match.Identifier.Should().Be("first");
+                    match.Namespace.Should().Be("default");
+                    match.GetTags().Should().Equal("selected");
+                    match.GetPatterns().Should().BeEmpty();
+                    metadata = match.GetMetadata();
+                }
+            });
+
+        matched.Should().BeTrue();
+        callbackCount.Should().Be(2);
+        scanner.Scan("next"u8).Matches.Should().HaveCount(2);
+        metadata.Should().ContainSingle().Which.IntegerValue.Should().Be(7);
+        savedResult.Matches.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void ScanMatches_CallbackCanUseAnotherScannerAndFailureAllowsRetry()
+    {
+        using var rules = YaraXRules.Compile("rule first { condition: true } rule second { condition: true }");
+        using var scanner = rules.CreateScanner();
+        using var nested = rules.CreateScanner();
+        var count = 0;
+        scanner.ScanMatches(
+                "outer"u8,
+                _ =>
+                {
+                    nested.IsMatch("inner"u8).Should().BeTrue();
+                    count++;
+                })
+            .Should()
+            .BeTrue();
+        count.Should().Be(2);
+
+        var reenter = () => scanner.ScanMatches("outer"u8, _ => scanner.IsMatch("inner"u8));
+        reenter.Should().Throw<InvalidOperationException>().WithMessage("*already executing*");
+        scanner.IsMatch("retry"u8).Should().BeTrue();
+        scanner.Scan("retry"u8).Matches.Should().HaveCount(2);
+    }
+
+    [Fact]
     public void ScanFile_ScansDiskFileAccurately()
     {
         using var rules = YaraXRules.Compile(
@@ -147,6 +258,12 @@ public sealed class YaraXScannerTests
             result.IsMatch.Should().BeTrue();
             result.ScannedBytes.Should().Be(new FileInfo(tempFile).Length);
             result.Matches.Should().ContainSingle(m => m.Identifier == "file_rule");
+            scanner.IsMatchFile(tempFile).Should().BeTrue();
+            var matched = false;
+            scanner.ScanFileMatches(tempFile, match => matched = match.IdentifierEquals("file_rule"u8))
+                .Should()
+                .BeTrue();
+            matched.Should().BeTrue();
         }
         finally
         {

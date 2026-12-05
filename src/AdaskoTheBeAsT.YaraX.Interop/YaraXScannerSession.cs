@@ -95,6 +95,18 @@ public sealed class YaraXScannerSession : IDisposable
         _scanner.Dispose();
     }
 
+    internal YaraXScanResult ScanFileCore(
+        string fullPath,
+        long fileLength,
+        YaraXScanOptions? options,
+        CancellationToken cancellationToken)
+    {
+        EnsureValidSessionState();
+        cancellationToken.ThrowIfCancellationRequested();
+        RefreshScannerIfNeeded();
+        return _scanner.ScanFileCore(fullPath, fileLength, options ?? _defaultOptions);
+    }
+
     private static YaraXScanOptions CreateDefaultOptions(YaraXConfiguration configuration) =>
         new()
         {

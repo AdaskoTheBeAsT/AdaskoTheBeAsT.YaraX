@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Update="Microsoft.CodeAnalysis.CSharp;Microsoft.CodeAnalysis.Common" ExcludeAssets="" />
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageReference Include="DefenceTechSecurity.Yarax.Managed" Version="1.1.0" />
+    <PackageReference Include="DefenceTechSecurity.Yarax.Native" Version="1.15.0"
+                      GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="YaraXSharp" Version="1.1.1.190" GeneratePathProperty="true" />
+    <ProjectReference Include="../../src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="$(PkgDefenceTechSecurity_Yarax_Native)/runtimes/win-x64/native/capi-x86_64-pc-windows-msvc/yara_x_capi.dll"
+             Link="BenchmarkNative/Defence/win-x64/yara_x_capi.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(PkgDefenceTechSecurity_Yarax_Native)/runtimes/linux-x64/native/capi-x86_64-unknown-linux-gnu/libyara_x_capi.so"
+             Link="BenchmarkNative/Defence/linux-x64/libyara_x_capi.so" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(PkgYaraXSharp)/runtimes/win-x64/native/yara_x_capi.dll"
+             Link="BenchmarkNative/Sharp/win-x64/yara_x_capi.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(PkgYaraXSharp)/runtimes/linux-x64/native/libyara_x_capi.so"
+             Link="BenchmarkNative/Sharp/linux-x64/libyara_x_capi.so" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
