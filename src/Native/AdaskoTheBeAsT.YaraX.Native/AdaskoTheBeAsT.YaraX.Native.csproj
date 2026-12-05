@@ -1,0 +1,81 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>AdaskoTheBeAsT.YaraX.Native</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Native</Title>
+    <Description>Meta-package referencing all available per-RID AdaskoTheBeAsT.YaraX.Native.&lt;rid&gt; VirusTotal YARA-X C API native binary packages (BSD 3-Clause). Pair with AdaskoTheBeAsT.YaraX.Interop.Core, or reference individual AdaskoTheBeAsT.YaraX.Native.&lt;rid&gt; packages for minimal single-platform deployments.</Description>
+    <PackageTags>yara;yara-x;virustotal;native;metapackage;cross-platform;security;malware;scanner</PackageTags>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)..\..\..\lib\windows-x64\yara_x_capi.dll')">
+    <_YaraXWinX64PrivateAssets>all</_YaraXWinX64PrivateAssets>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)..\..\..\lib\windows-arm64\yara_x_capi.dll')">
+    <_YaraXWinArm64PrivateAssets>all</_YaraXWinArm64PrivateAssets>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)..\..\..\lib\linux-x64\libyara_x_capi.so')">
+    <_YaraXLinuxX64PrivateAssets>all</_YaraXLinuxX64PrivateAssets>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)..\..\..\lib\linux-arm64\libyara_x_capi.so')">
+    <_YaraXLinuxArm64PrivateAssets>all</_YaraXLinuxArm64PrivateAssets>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)..\..\..\lib\linux-musl-x64\libyara_x_capi.so')">
+    <_YaraXLinuxMuslX64PrivateAssets>all</_YaraXLinuxMuslX64PrivateAssets>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)..\..\..\lib\linux-musl-arm64\libyara_x_capi.so')">
+    <_YaraXLinuxMuslArm64PrivateAssets>all</_YaraXLinuxMuslArm64PrivateAssets>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)..\..\..\lib\osx-arm64\libyara_x_capi.dylib')">
+    <_YaraXOsxArm64PrivateAssets>all</_YaraXOsxArm64PrivateAssets>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)..\..\..\lib\osx-x64\libyara_x_capi.dylib')">
+    <_YaraXOsxX64PrivateAssets>all</_YaraXOsxX64PrivateAssets>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PackYaraXNativePackages)' == 'true' And ('$(_YaraXWinX64PrivateAssets)' != 'all' Or '$(_YaraXWinArm64PrivateAssets)' != 'all' Or '$(_YaraXLinuxX64PrivateAssets)' != 'all' Or '$(_YaraXLinuxArm64PrivateAssets)' != 'all' Or '$(_YaraXLinuxMuslX64PrivateAssets)' != 'all' Or '$(_YaraXLinuxMuslArm64PrivateAssets)' != 'all' Or '$(_YaraXOsxArm64PrivateAssets)' != 'all' Or '$(_YaraXOsxX64PrivateAssets)' != 'all')">
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)..\..\..\THIRD-PARTY-NOTICES.txt"
+          Link="THIRD-PARTY-NOTICES.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Pack="true"
+          PackagePath="\"
+          Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Native.win-x64\AdaskoTheBeAsT.YaraX.Native.win-x64.csproj"
+                      PrivateAssets="$(_YaraXWinX64PrivateAssets)" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Native.win-arm64\AdaskoTheBeAsT.YaraX.Native.win-arm64.csproj"
+                      PrivateAssets="$(_YaraXWinArm64PrivateAssets)" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Native.linux-x64\AdaskoTheBeAsT.YaraX.Native.linux-x64.csproj"
+                      PrivateAssets="$(_YaraXLinuxX64PrivateAssets)" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Native.linux-arm64\AdaskoTheBeAsT.YaraX.Native.linux-arm64.csproj"
+                      PrivateAssets="$(_YaraXLinuxArm64PrivateAssets)" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Native.linux-musl-x64\AdaskoTheBeAsT.YaraX.Native.linux-musl-x64.csproj"
+                      PrivateAssets="$(_YaraXLinuxMuslX64PrivateAssets)" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Native.linux-musl-arm64\AdaskoTheBeAsT.YaraX.Native.linux-musl-arm64.csproj"
+                      PrivateAssets="$(_YaraXLinuxMuslArm64PrivateAssets)" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Native.osx-arm64\AdaskoTheBeAsT.YaraX.Native.osx-arm64.csproj"
+                      PrivateAssets="$(_YaraXOsxArm64PrivateAssets)" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Native.osx-x64\AdaskoTheBeAsT.YaraX.Native.osx-x64.csproj"
+                      PrivateAssets="$(_YaraXOsxX64PrivateAssets)" />
+  </ItemGroup>
+
+  <Target Name="_ValidateAllYaraXNativeBinariesBeforePack"
+          BeforeTargets="GenerateNuspec"
+          Condition="'$(RequireAllYaraXNativeBinaries)' == 'true'">
+    <Error Condition="'$(_YaraXWinX64PrivateAssets)' == 'all'" Text="Missing native binary: lib/windows-x64/yara_x_capi.dll" />
+    <Error Condition="'$(_YaraXWinArm64PrivateAssets)' == 'all'" Text="Missing native binary: lib/windows-arm64/yara_x_capi.dll" />
+    <Error Condition="'$(_YaraXLinuxX64PrivateAssets)' == 'all'" Text="Missing native binary: lib/linux-x64/libyara_x_capi.so" />
+    <Error Condition="'$(_YaraXLinuxArm64PrivateAssets)' == 'all'" Text="Missing native binary: lib/linux-arm64/libyara_x_capi.so" />
+    <Error Condition="'$(_YaraXLinuxMuslX64PrivateAssets)' == 'all'" Text="Missing native binary: lib/linux-musl-x64/libyara_x_capi.so" />
+    <Error Condition="'$(_YaraXLinuxMuslArm64PrivateAssets)' == 'all'" Text="Missing native binary: lib/linux-musl-arm64/libyara_x_capi.so" />
+    <Error Condition="'$(_YaraXOsxArm64PrivateAssets)' == 'all'" Text="Missing native binary: lib/osx-arm64/libyara_x_capi.dylib" />
+    <Error Condition="'$(_YaraXOsxX64PrivateAssets)' == 'all'" Text="Missing native binary: lib/osx-x64/libyara_x_capi.dylib" />
+  </Target>
+
+</Project>

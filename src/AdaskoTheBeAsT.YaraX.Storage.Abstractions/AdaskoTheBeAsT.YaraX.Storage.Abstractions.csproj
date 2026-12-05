@@ -13,7 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
-    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop\AdaskoTheBeAsT.YaraX.Interop.csproj" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop.Core\AdaskoTheBeAsT.YaraX.Interop.Core.csproj" />
   </ItemGroup>
 
 </Project>

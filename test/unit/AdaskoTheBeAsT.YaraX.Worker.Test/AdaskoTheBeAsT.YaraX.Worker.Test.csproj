@@ -12,7 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
-    <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Interop\AdaskoTheBeAsT.YaraX.Interop.csproj" />
+    <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Interop.Core\AdaskoTheBeAsT.YaraX.Interop.Core.csproj" />
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Storage.Abstractions\AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Storage.FileSystem\AdaskoTheBeAsT.YaraX.Storage.FileSystem.csproj" />
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.YaraX.Worker\AdaskoTheBeAsT.YaraX.Worker.csproj" />

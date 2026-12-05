@@ -33,7 +33,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
-    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop\AdaskoTheBeAsT.YaraX.Interop.csproj" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop.Core\AdaskoTheBeAsT.YaraX.Interop.Core.csproj" />
+    <ProjectReference Include="..\Native\AdaskoTheBeAsT.YaraX.Native\AdaskoTheBeAsT.YaraX.Native.csproj"
+                      ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.Abstractions\AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
     <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.FileSystem\AdaskoTheBeAsT.YaraX.Storage.FileSystem.csproj" />
   </ItemGroup>

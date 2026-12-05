@@ -3,8 +3,9 @@ THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
 The original C# source code in AdaskoTheBeAsT.YaraX is licensed under the MIT
 License (see LICENSE).
 
-Packages and distributions that bundle native YARA-X binaries
-(AdaskoTheBeAsT.YaraX.Interop, AdaskoTheBeAsT.YaraX.RuleSync, and container or
+Packages and distributions that bundle or reference native YARA-X binaries
+(AdaskoTheBeAsT.YaraX.Native, AdaskoTheBeAsT.YaraX.Native.<rid>,
+AdaskoTheBeAsT.YaraX.Interop, AdaskoTheBeAsT.YaraX.RuleSync, and container or
 published outputs built from this repository) include third-party components
 whose licenses and copyright notices are reproduced below.
 
@@ -19,11 +20,16 @@ sponsored by, or endorsed by VirusTotal or the YARA-X authors.
 
 Upstream: https://github.com/VirusTotal/yara-x (tag v1.25.0)
 License:  BSD-3-Clause
-Applies to bundled native libraries and repository C API artifacts:
-  - yara_x_capi.dll (runtimes/win-x64/native/yara_x_capi.dll, lib/yara_x_capi.dll)
-  - libyara_x_capi.so (runtimes/linux-x64/native/libyara_x_capi.so, lib/linux-x64/libyara_x_capi.so)
-  - libyara_x_capi.so (runtimes/linux-musl-x64/native/libyara_x_capi.so, lib/linux-musl-x64/libyara_x_capi.so)
-  - lib/yara_x.h, lib/yara_x_capi.def, lib/yara_x_capi.lib, lib/yara_x_capi.dll.lib
+Applies to native libraries across all supported RID packages and repository C API artifacts:
+  - AdaskoTheBeAsT.YaraX.Native.win-x64:           runtimes/win-x64/native/yara_x_capi.dll (lib/windows-x64/yara_x_capi.dll)
+  - AdaskoTheBeAsT.YaraX.Native.win-arm64:         runtimes/win-arm64/native/yara_x_capi.dll (lib/windows-arm64/yara_x_capi.dll)
+  - AdaskoTheBeAsT.YaraX.Native.linux-x64:         runtimes/linux-x64/native/libyara_x_capi.so (lib/linux-x64/libyara_x_capi.so)
+  - AdaskoTheBeAsT.YaraX.Native.linux-arm64:       runtimes/linux-arm64/native/libyara_x_capi.so (lib/linux-arm64/libyara_x_capi.so)
+  - AdaskoTheBeAsT.YaraX.Native.linux-musl-x64:    runtimes/linux-musl-x64/native/libyara_x_capi.so (lib/linux-musl-x64/libyara_x_capi.so)
+  - AdaskoTheBeAsT.YaraX.Native.linux-musl-arm64:  runtimes/linux-musl-arm64/native/libyara_x_capi.so (lib/linux-musl-arm64/libyara_x_capi.so)
+  - AdaskoTheBeAsT.YaraX.Native.osx-arm64:         runtimes/osx-arm64/native/libyara_x_capi.dylib (lib/osx-arm64/libyara_x_capi.dylib)
+  - AdaskoTheBeAsT.YaraX.Native.osx-x64:           runtimes/osx-x64/native/libyara_x_capi.dylib (lib/osx-x64/libyara_x_capi.dylib)
+  - Repository headers/import libs:                lib/windows-x64/yara_x.h, lib/windows-x64/yara_x_capi.def, lib/windows-x64/yara_x_capi.lib, lib/windows-x64/yara_x_capi.dll.lib
 
 The bundled YARA-X native libraries remain licensed under the BSD 3-Clause
 license:

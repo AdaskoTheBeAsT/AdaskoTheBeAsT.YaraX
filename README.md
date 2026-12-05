@@ -4,7 +4,7 @@
 
 [![.NET](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4?logo=dotnet&logoColor=white)](#-projects)
 [![YARA-X](https://img.shields.io/badge/YARA--X%20C%20API-1.25.0-00A4EF)](#-native-library-compatibility)
-[![Platforms](https://img.shields.io/badge/x64-Windows%20%7C%20Linux%20glibc%20%7C%20Alpine%20musl-2EA44F)](#-native-library-compatibility)
+[![Platforms](https://img.shields.io/badge/x64%20%7C%20ARM64-Windows%20%7C%20Linux%20glibc%20%7C%20Alpine%20musl%20%7C%20macOS-2EA44F)](#-native-library-compatibility)
 [![YARA Forge](https://img.shields.io/badge/YARA%20Forge-Core%20%7C%20Extended%20%7C%20Full-FF6F00)](#-yara-forge-rules--zero-downtime-hot-reload)
 [![Hot Reload](https://img.shields.io/badge/Hot%20Reload-Zero%20Downtime-blueviolet)](#-how-hot-reload-works)
 [![License](https://img.shields.io/badge/License-MIT%20%2B%20BSD--3--Clause-blue)](#-license)
@@ -19,7 +19,7 @@
 
 | Capability | What You Get Out of the Box |
 | --- | --- |
-| ⚡ **Native Rust Speed, Idiomatic .NET** | Direct `LibraryImport` interop with VirusTotal's Rust-powered **YARA-X `1.25.0`** (`YaraXCompiler`, `YaraXRules`, `YaraXScanner`, `YaraXBlockScanner`) with bundled Windows, Linux glibc, and Alpine musl binaries. |
+| ⚡ **Native Rust Speed, Idiomatic .NET** | Direct `LibraryImport` interop with VirusTotal's Rust-powered **YARA-X `1.25.0`** (`YaraXCompiler`, `YaraXRules`, `YaraXScanner`, `YaraXBlockScanner`) with modular per-RID native packages across Windows, Linux glibc, Alpine musl, and macOS (`x64` + `ARM64`). |
 | 🔄 **True Zero-Downtime Hot Reload** | Atomic `.yrxc` + manifest swaps, reference-counted native handles (`YaraXRulesLease` + `DangerousAddRef`), lock-free worker version checks, and automatic rollback if a new rule fails to compile. |
 | 🎯 **Turnkey YARA Forge Tiers** | First-class support for **`Core`**, **`Extended`**, and **`Full`** bundles from [YARA HQ Forge](https://github.com/YARAHQ/yara-forge/releases) with GitHub SHA-256 verification and fast binary `.yrxc` caching. |
 | 🧵 **Production Worker Pool** | Dedicated thread-affine `YaraXScannerSession` pool with bounded queue backpressure, per-scan timeouts, Kubernetes health probes (`/health/live`, `/health/ready`), and versioned diagnostics (`/api/v1/diagnostics`). |
@@ -99,7 +99,9 @@ curl.exe -X POST http://127.0.0.1:8080/api/v1/yarax/scan `
 | Project | TFMs | NuGet | Role |
 | --- | --- | --- | --- |
 | 📄 `src/AdaskoTheBeAsT.YaraX.Contracts` | `net11.0;net10.0` | Library | AOT-safe DTOs (`YaraXScanReferenceRequest`, `YaraXReferenceScanResult`, `YaraXScanJob`, `YaraXScanJobResult`, `YaraXScanVerdict`, `YaraForgePackage`, manifest/status records) and `System.Text.Json` source-generated context (`YaraXJsonSerializerContext`). |
-| ⚙️ `src/AdaskoTheBeAsT.YaraX.Interop` | `net11.0;net10.0` | Library | Native `yara_x_capi` wrapper, process-pinned library loader (`PinnedLibraryCache`), race-free hot-reloadable `IYaraXRulesProvider`, lazy-refresh `YaraXScannerSession`, direct-to-spool admission budgets (`IYaraXSpoolCapacityMonitor`), `YaraForgeRuleSyncService`, mounted-folder monitor, and hosted worker pool (`IYaraXScannerService`). |
+| ⚙️ `src/AdaskoTheBeAsT.YaraX.Interop.Core` | `net11.0;net10.0` | Library (`MIT`) | Pure-managed `yara_x_capi` wrapper (`AdaskoTheBeAsT.YaraX.Interop.dll`), process-pinned library loader (`PinnedLibraryCache`), race-free hot-reloadable `IYaraXRulesProvider`, lazy-refresh `YaraXScannerSession`, direct-to-spool admission budgets (`IYaraXSpoolCapacityMonitor`), `YaraForgeRuleSyncService`, mounted-folder monitor, and hosted worker pool (`IYaraXScannerService`). Pair with `AdaskoTheBeAsT.YaraX.Native.<rid>` or `AdaskoTheBeAsT.YaraX.Native`. |
+| 📦 `src/AdaskoTheBeAsT.YaraX.Interop` | `net11.0;net10.0` | Meta-package (`MIT AND BSD-3-Clause`) | Batteries-included convenience meta-package combining `AdaskoTheBeAsT.YaraX.Interop.Core` (`MIT`) and `AdaskoTheBeAsT.YaraX.Native` (`BSD-3-Clause`). Drop-in upgrade for existing consumers. |
+| 🧱 `src/Native/AdaskoTheBeAsT.YaraX.Native*` | `netstandard2.0` | Native Packages (`BSD-3-Clause`) | 8 per-RID packages (`win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`, `linux-musl-arm64`, `osx-arm64`, `osx-x64`) plus `AdaskoTheBeAsT.YaraX.Native` meta-package, versioned to match upstream `VirusTotal/yara-x` (`YARAX_VERSION`). |
 | 🗄️ `src/AdaskoTheBeAsT.YaraX.Storage.Abstractions` | `net11.0;net10.0` | Library | Cloud-agnostic payload store contracts (`IYaraXPayloadStore`, `IYaraXPayloadStoreResolver`, `YaraXPayloadReadMode`), `IYaraXReferenceScannerService`, and async worker pipeline contracts (`IYaraXScanJobSource`, `IYaraXVerdictSink`, `IYaraXPostScanAction`, `YaraXScanJobProcessor`). |
 | 📁 `src/AdaskoTheBeAsT.YaraX.Storage.FileSystem` | `net11.0;net10.0` | Library | Hardened mounted filesystem payload store with strict root jailing, symlink/junction rejection, safe `StreamToSpool` default, and opt-in `DirectLocalFileMmap` zero-copy sidecar mode. |
 | 🔷 `src/AdaskoTheBeAsT.YaraX.Storage.Azure` | `net11.0;net10.0` | Library | Azure Blob `IYaraXPayloadStore` (`ETag` pinning), Service Bus & Storage Queue `IYaraXScanJobSource` (Event Grid `BlobCreated` + explicit job), Service Bus verdict sink, and opt-in Blob index-tag post-scan action. |
@@ -607,35 +609,55 @@ flowchart LR
 | [ADR 0006](docs/adr/0006-resilient-typed-http-client-and-observability.md) | Stream-safe resilient HTTP client and zero-dependency core telemetry | Accepted |
 | [ADR 0007](docs/adr/0007-reference-payload-stores-local-mount-and-grpc-transport.md) | Reference-based payload stores (`IYaraXPayloadStore`), read-only local mount fast path, and gRPC transport | Accepted |
 | [ADR 0008](docs/adr/0008-async-multicloud-worker-and-verdict-callbacks.md) | Async multi-cloud scanning worker (Azure Blob, AWS S3, GCS) and broker/webhook verdict delivery | Accepted |
+| [ADR 0009](docs/adr/0009-split-interop-core-and-per-rid-native-packages.md) | Split `Interop.Core` and per-RID native NuGet packages (amends ADR 0001) | Accepted |
+| [ADR 0010](docs/adr/0010-multi-platform-native-build-pipeline-and-yarax-versioning.md) | Multi-platform native build pipeline and upstream YARA-X versioning (amends ADR 0002) | Accepted |
 
 See [`docs/adr/README.md`](docs/adr/README.md) for the full ADR index, architecture overview, and phased rollout plan.
 
 ---
 
-## 🧱 Native Library Compatibility
+## 🧱 Native Library Packaging & Compatibility
 
-`AdaskoTheBeAsT.YaraX.Interop` bundles prebuilt `x64` YARA-X `1.25.0` C API binaries for Windows, Linux glibc, and Alpine musl:
+Native `yara_x_capi` binaries are split into per-RID NuGet packages (`BSD-3-Clause`) versioned directly from upstream `VirusTotal/yara-x` (`YARAX_VERSION`, e.g. `1.25.0`), decoupled from managed library releases:
 
-| Target | Path in Repo | NuGet Runtime Path | Runtime Dependencies |
-| --- | --- | --- | --- |
-| 🪟 Windows x64 | `lib/yara_x_capi.dll` | `runtimes/win-x64/native/yara_x_capi.dll` | `api-ms-win-core-synch-l1-2-0.dll`, `bcryptprimitives.dll`, `kernel32.dll`, `ntdll.dll` (Nano Server compatible) |
-| 🐧 Linux glibc x64 | `lib/linux-x64/libyara_x_capi.so` | `runtimes/linux-x64/native/libyara_x_capi.so` | `libgcc_s.so.1`, `libm.so.6`, `libc.so.6` (`GLIBC <= 2.34`, built on Debian 12 Bookworm) |
-| 🏔️ Alpine musl x64 | `lib/linux-musl-x64/libyara_x_capi.so` | `runtimes/linux-musl-x64/native/libyara_x_capi.so` | `libgcc_s.so.1`, `libc.musl-x86_64.so.1` (preinstalled in `aspnet:11.0-alpine`) |
+- **Batteries-included (all platforms):** install `AdaskoTheBeAsT.YaraX.Interop` (meta-package referencing `AdaskoTheBeAsT.YaraX.Interop.Core` + `AdaskoTheBeAsT.YaraX.Native`).
+- **Minimal single-RID deployment (smallest restore/image footprint):** install `AdaskoTheBeAsT.YaraX.Interop.Core` (`MIT`) together with only the required `AdaskoTheBeAsT.YaraX.Native.<rid>` package(s).
 
-> ⚠️ **Process-Pinned Native Engine:** YARA-X embeds a process-wide `wasmtime` engine with global signal/VEH handlers, so `YaraXNativeLibrary` keeps the loaded native library process-pinned via `AdaskoTheBeAsT.Interop.Unmanaged.PinnedLibraryCache`. On Linux, `YaraXNativeLibrary` automatically detects Alpine/musl vs glibc and picks the matching `.so`.
+| Target | Native NuGet Package | Path in Repo | NuGet Runtime Path | Runtime Dependencies |
+| --- | --- | --- | --- | --- |
+| 🪟 Windows x64 | `AdaskoTheBeAsT.YaraX.Native.win-x64` | `lib/windows-x64/yara_x_capi.dll` | `runtimes/win-x64/native/yara_x_capi.dll` | `api-ms-win-core-synch-l1-2-0.dll`, `bcryptprimitives.dll`, `kernel32.dll`, `ntdll.dll` (Nano Server compatible) |
+| 🪟 Windows ARM64 | `AdaskoTheBeAsT.YaraX.Native.win-arm64` | `lib/windows-arm64/yara_x_capi.dll` | `runtimes/win-arm64/native/yara_x_capi.dll` | Core Windows API sets (`+crt-static`, Nano Server compatible) |
+| 🐧 Linux glibc x64 | `AdaskoTheBeAsT.YaraX.Native.linux-x64` | `lib/linux-x64/libyara_x_capi.so` | `runtimes/linux-x64/native/libyara_x_capi.so` | `libgcc_s.so.1`, `libm.so.6`, `libc.so.6` (`GLIBC <= 2.36`, built on Debian 12 Bookworm) |
+| 🐧 Linux glibc ARM64 | `AdaskoTheBeAsT.YaraX.Native.linux-arm64` | `lib/linux-arm64/libyara_x_capi.so` | `runtimes/linux-arm64/native/libyara_x_capi.so` | `libgcc_s.so.1`, `libm.so.6`, `libc.so.6` (`GLIBC <= 2.36`, built on Debian 12 Bookworm) |
+| 🏔️ Alpine musl x64 | `AdaskoTheBeAsT.YaraX.Native.linux-musl-x64` | `lib/linux-musl-x64/libyara_x_capi.so` | `runtimes/linux-musl-x64/native/libyara_x_capi.so` | `libgcc_s.so.1`, `libc.musl-x86_64.so.1` (preinstalled in `aspnet:11.0-alpine`) |
+| 🏔️ Alpine musl ARM64 | `AdaskoTheBeAsT.YaraX.Native.linux-musl-arm64` | `lib/linux-musl-arm64/libyara_x_capi.so` | `runtimes/linux-musl-arm64/native/libyara_x_capi.so` | `libgcc_s.so.1`, `libc.musl-aarch64.so.1` (preinstalled in `aspnet:11.0-alpine`) |
+| 🍎 macOS ARM64 | `AdaskoTheBeAsT.YaraX.Native.osx-arm64` | `lib/osx-arm64/libyara_x_capi.dylib` | `runtimes/osx-arm64/native/libyara_x_capi.dylib` | System macOS libraries only (`@rpath/libyara_x_capi.dylib`, `MACOSX_DEPLOYMENT_TARGET=14.0`) |
+| 🍎 macOS x64 | `AdaskoTheBeAsT.YaraX.Native.osx-x64` | `lib/osx-x64/libyara_x_capi.dylib` | `runtimes/osx-x64/native/libyara_x_capi.dylib` | System macOS libraries only (`@rpath/libyara_x_capi.dylib`, `MACOSX_DEPLOYMENT_TARGET=14.0`) |
 
-Rebuild the Linux native libraries from any YARA-X release tag via Docker:
+> ⚠️ **Process-Pinned Native Engine:** YARA-X embeds a process-wide `wasmtime` engine with global signal/VEH handlers, so `YaraXNativeLibrary` keeps the loaded native library process-pinned via `AdaskoTheBeAsT.Interop.Unmanaged.PinnedLibraryCache`. On Linux, `YaraXNativeLibrary` automatically detects Alpine/musl vs glibc across both `x64` and `ARM64` and picks the matching `.so`.
 
-```powershell
-.\scripts\build-native-linux.ps1 -Version v1.25.0
-```
+### Building & Updating Native Packages
+
+- **All 8 platforms via GitHub Actions (manual):** run `.github/workflows/build-native.yml` (`workflow_dispatch`). It reads the repository variable `YARAX_VERSION` (e.g. `v1.25.0`) for the upstream `VirusTotal/yara-x` tag and `YARAX_NATIVE_PACKAGE_VERSION` (optional; falls back to `YARAX_VERSION` without leading `v`, e.g. `1.25.0`) for the NuGet release version. It builds and ABI-verifies all 8 platforms in parallel, runs a Linux `Interop.Test` smoke test, packs all 9 `AdaskoTheBeAsT.YaraX.Native*` packages, optionally publishes them to NuGet.org via OIDC Trusted Publishing, and can automatically open a PR updating `<YaraXNativePackageVersion>` in `AdaskoTheBeAsT.YaraX.Interop.csproj`.
+- **Sync `AdaskoTheBeAsT.YaraX.Interop.csproj` with the latest published native version:**
+  ```powershell
+  # Query NuGet.org for the latest AdaskoTheBeAsT.YaraX.Native version (verifies all 8 RID packages)
+  .\scripts\update-native-package-version.ps1
+
+  # Or pin directly from a YARA-X release tag / YARAX_VERSION environment variable
+  .\scripts\update-native-package-version.ps1 -Version v1.25.0
+  ```
+- **Rebuild the local Linux x64 native binaries via Docker:**
+  ```powershell
+  .\scripts\build-native-linux.ps1 -Version v1.25.0
+  ```
 
 ---
 
 ## 🛠️ Local Development
 
 ```powershell
-# Clean build (all 26 projects across net10.0 & net11.0)
+# Clean build (all 36 projects across net10.0, net11.0 & netstandard2.0 native packages)
 dotnet build AdaskoTheBeAsT.YaraX.slnx --no-incremental
 
 # Run the full xUnit v3 + Reqnroll + Alba test suite (unit + integration)
@@ -662,7 +684,10 @@ The C# adapter is licensed under MIT. The bundled YARA-X native libraries are li
 | `AdaskoTheBeAsT.YaraX.Storage.Aws` | `MIT` | Original C# Amazon S3, SQS, SNS, and EventBridge adapters. |
 | `AdaskoTheBeAsT.YaraX.Storage.GoogleCloud` | `MIT` | Original C# Google Cloud Storage and Pub/Sub adapters. |
 | `AdaskoTheBeAsT.YaraX.Verdict.Webhook` | `MIT` | Original C# SSRF-guarded webhook verdict sink with HMAC-SHA256 and Entra ID auth. |
-| `AdaskoTheBeAsT.YaraX.Interop` | `MIT AND BSD-3-Clause` | Original C# wrapper (`MIT`) + bundled YARA-X native binaries (`BSD-3-Clause`) + `THIRD-PARTY-NOTICES.txt`. |
+| `AdaskoTheBeAsT.YaraX.Interop.Core` | `MIT` | Original pure-managed C# wrapper (`AdaskoTheBeAsT.YaraX.Interop.dll`), worker pool, hot reload, and YARA Forge sync (zero bundled binaries). |
+| `AdaskoTheBeAsT.YaraX.Native.<rid>` (8 packages) | `BSD-3-Clause` | Precompiled VirusTotal YARA-X C API native library for one RID (`win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`, `linux-musl-arm64`, `osx-arm64`, `osx-x64`) + `THIRD-PARTY-NOTICES.txt`. |
+| `AdaskoTheBeAsT.YaraX.Native` | `BSD-3-Clause` | Meta-package referencing all per-RID `AdaskoTheBeAsT.YaraX.Native.<rid>` packages + `THIRD-PARTY-NOTICES.txt`. |
+| `AdaskoTheBeAsT.YaraX.Interop` | `MIT AND BSD-3-Clause` | Convenience meta-package referencing `AdaskoTheBeAsT.YaraX.Interop.Core` (`MIT`) + `AdaskoTheBeAsT.YaraX.Native` (`BSD-3-Clause`) + `THIRD-PARTY-NOTICES.txt`. |
 | `AdaskoTheBeAsT.YaraX.RuleSync` | `MIT AND BSD-3-Clause` | Standalone `.NET` CLI tool (`MIT`) + bundled YARA-X native binaries (`BSD-3-Clause`) + `THIRD-PARTY-NOTICES.txt`. |
 
 See [`LICENSE`](LICENSE) for the MIT license text covering the original C# code, and [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) for the full YARA-X BSD 3-Clause copyright notice, conditions, disclaimer, and notices for other bundled components.

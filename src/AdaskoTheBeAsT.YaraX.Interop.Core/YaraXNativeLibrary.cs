@@ -106,10 +106,7 @@ public static class YaraXNativeLibrary
         string runtimeIdentifier,
         string fallbackRuntimeIdentifier)
     {
-        var candidates = new List<string>(4)
-        {
-            Path.Combine(baseDirectory, "YaraXLib", fileName),
-        };
+        var candidates = new List<string>(4);
 
         if (!string.IsNullOrWhiteSpace(runtimeIdentifier))
         {
@@ -123,6 +120,7 @@ public static class YaraXNativeLibrary
         }
 
         candidates.Add(Path.Combine(baseDirectory, fileName));
+        candidates.Add(Path.Combine(baseDirectory, "YaraXLib", fileName));
         return candidates;
     }
 
@@ -181,7 +179,7 @@ public static class YaraXNativeLibrary
             && string.Equals(Path.GetFileName(resolvedPath), "yara_x_capi.dll", StringComparison.OrdinalIgnoreCase))
         {
             throw new PlatformNotSupportedException(
-                "The bundled yara_x_capi.dll requires a 64-bit process on Windows (x64).");
+                "The bundled yara_x_capi.dll requires a 64-bit process on Windows (x64 or arm64).");
         }
 
         if (Path.IsPathRooted(resolvedPath)

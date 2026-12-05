@@ -3,65 +3,51 @@
   <PropertyGroup>
     <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
     <Platforms>AnyCPU;x64</Platforms>
-    <Nullable>enable</Nullable>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>AdaskoTheBeAsT.YaraX.Interop.MetaPackage</AssemblyName>
     <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <DebugType>none</DebugType>
+    <SonarQubeExclude>true</SonarQubeExclude>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
     <PackageId>AdaskoTheBeAsT.YaraX.Interop</PackageId>
     <Title>AdaskoTheBeAsT.YaraX.Interop</Title>
     <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
-    <Description>Managed .NET native interop wrapper (MIT) with bundled YARA-X native libraries (BSD 3-Clause), zero-downtime hot-reloadable rules provider, hosted thread-affine scanning worker pool, and YARA Forge rule sync (Windows x64, Linux glibc x64, Alpine musl x64).</Description>
+    <Description>Batteries-included .NET meta-package for VirusTotal YARA-X combining AdaskoTheBeAsT.YaraX.Interop.Core (MIT) with AdaskoTheBeAsT.YaraX.Native (BSD 3-Clause, all available platform binaries). For minimal single-RID deployments, reference AdaskoTheBeAsT.YaraX.Interop.Core together with a specific AdaskoTheBeAsT.YaraX.Native.&lt;rid&gt; package.</Description>
     <PackageTags>yara;yara-x;virustotal;yara-forge;interop;native;security;malware;scanner</PackageTags>
+    <!--
+      Pinned NuGet version of AdaskoTheBeAsT.YaraX.Native (mirrors upstream VirusTotal/yara-x version, e.g. 1.25.0).
+      Leave empty until AdaskoTheBeAsT.YaraX.Native is published to NuGet.org via .github/workflows/build-native.yml,
+      then run scripts/update-native-package-version.ps1 to pin the latest published version (or pass -Version / YARAX_VERSION).
+      Pass -p:UseLocalYaraXNativeProject=true to force the local src/Native ProjectReference during offline development.
+    -->
+    <YaraXNativePackageVersion></YaraXNativePackageVersion>
+    <UseLocalYaraXNativeProject Condition="'$(UseLocalYaraXNativeProject)' == '' And '$(YaraXNativePackageVersion)' == ''">true</UseLocalYaraXNativeProject>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution" Version="3.1.0" />
-    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution.Hosting" Version="3.1.0" />
-    <PackageReference Include="AdaskoTheBeAsT.Interop.Threading" Version="5.0.0" />
-    <PackageReference Include="AdaskoTheBeAsT.Interop.Unmanaged" Version="5.1.0" />
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop.Core\AdaskoTheBeAsT.YaraX.Interop.Core.csproj" />
+    <ProjectReference Include="..\Native\AdaskoTheBeAsT.YaraX.Native\AdaskoTheBeAsT.YaraX.Native.csproj"
+                      Condition="'$(UseLocalYaraXNativeProject)' == 'true'" />
+    <PackageReference Include="AdaskoTheBeAsT.YaraX.Native"
+                      Version="$(YaraXNativePackageVersion)"
+                      Condition="'$(UseLocalYaraXNativeProject)' != 'true'" />
   </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
-  </ItemGroup>
-
-  <PropertyGroup>
-    <_YaraXWinX64NativePath>$(MSBuildThisFileDirectory)..\..\lib\yara_x_capi.dll</_YaraXWinX64NativePath>
-    <_YaraXLinuxX64NativePath>$(MSBuildThisFileDirectory)..\..\lib\linux-x64\libyara_x_capi.so</_YaraXLinuxX64NativePath>
-    <_YaraXLinuxMuslX64NativePath>$(MSBuildThisFileDirectory)..\..\lib\linux-musl-x64\libyara_x_capi.so</_YaraXLinuxMuslX64NativePath>
-  </PropertyGroup>
 
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)..\..\THIRD-PARTY-NOTICES.txt"
-          Link="THIRD-PARTY-NOTICES.txt"
-          CopyToOutputDirectory="PreserveNewest"
-          CopyToPublishDirectory="PreserveNewest"
           Pack="true"
           PackagePath="\"
           Visible="false" />
-    <None Include="$(_YaraXWinX64NativePath)"
-          Condition="Exists('$(_YaraXWinX64NativePath)')"
-          Link="YaraXLib\yara_x_capi.dll"
-          CopyToOutputDirectory="PreserveNewest"
-          CopyToPublishDirectory="PreserveNewest"
-          Pack="true"
-          PackagePath="runtimes\win-x64\native\"
-          Visible="false" />
-    <None Include="$(_YaraXLinuxX64NativePath)"
-          Condition="Exists('$(_YaraXLinuxX64NativePath)')"
-          Link="runtimes\linux-x64\native\libyara_x_capi.so"
-          CopyToOutputDirectory="PreserveNewest"
-          CopyToPublishDirectory="PreserveNewest"
-          Pack="true"
-          PackagePath="runtimes\linux-x64\native\"
-          Visible="false" />
-    <None Include="$(_YaraXLinuxMuslX64NativePath)"
-          Condition="Exists('$(_YaraXLinuxMuslX64NativePath)')"
-          Link="runtimes\linux-musl-x64\native\libyara_x_capi.so"
-          CopyToOutputDirectory="PreserveNewest"
-          CopyToPublishDirectory="PreserveNewest"
-          Pack="true"
-          PackagePath="runtimes\linux-musl-x64\native\"
-          Visible="false" />
   </ItemGroup>
+
+  <Target Name="_ValidateYaraXInteropNativeDependencyBeforePack"
+          BeforeTargets="GenerateNuspec"
+          Condition="'$(UseLocalYaraXNativeProject)' == 'true' And '$(PackYaraXNativePackages)' != 'true'">
+    <Error Text="AdaskoTheBeAsT.YaraX.Interop cannot be packed while using the local src/Native ProjectReference unless -p:PackYaraXNativePackages=true is set. Publish AdaskoTheBeAsT.YaraX.Native via .github/workflows/build-native.yml and run scripts/update-native-package-version.ps1 to set &lt;YaraXNativePackageVersion&gt;." />
+  </Target>
 
 </Project>

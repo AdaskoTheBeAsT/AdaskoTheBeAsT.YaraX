@@ -12,7 +12,8 @@ WORKDIR C:\src
 
 COPY Directory.Build.props Directory.Build.targets DeterministicBuild.targets stylecop.json SecurityCodeScan.config.yml .editorconfig global.json ./
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/AdaskoTheBeAsT.YaraX.Contracts.csproj src/AdaskoTheBeAsT.YaraX.Contracts/
-COPY src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Interop.Core/AdaskoTheBeAsT.YaraX.Interop.Core.csproj src/AdaskoTheBeAsT.YaraX.Interop.Core/
+COPY src/Native/ src/Native/
 COPY src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/
 COPY src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/AdaskoTheBeAsT.YaraX.Storage.FileSystem.csproj src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/
 COPY src/AdaskoTheBeAsT.YaraX.Storage.Azure/AdaskoTheBeAsT.YaraX.Storage.Azure.csproj src/AdaskoTheBeAsT.YaraX.Storage.Azure/
@@ -24,9 +25,9 @@ COPY src/AdaskoTheBeAsT.YaraX.Worker/AdaskoTheBeAsT.YaraX.Worker.csproj src/Adas
 RUN dotnet restore src/AdaskoTheBeAsT.YaraX.Worker/AdaskoTheBeAsT.YaraX.Worker.csproj -r win-x64 -p:YaraXWorkerProviders=%YARAX_WORKER_PROVIDERS%
 
 COPY THIRD-PARTY-NOTICES.txt ./
-COPY lib/yara_x_capi.dll lib/yara_x_capi.dll
+COPY lib/windows-x64/yara_x_capi.dll lib/windows-x64/yara_x_capi.dll
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/ src/AdaskoTheBeAsT.YaraX.Contracts/
-COPY src/AdaskoTheBeAsT.YaraX.Interop/ src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Interop.Core/ src/AdaskoTheBeAsT.YaraX.Interop.Core/
 COPY src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/ src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/
 COPY src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/ src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/
 COPY src/AdaskoTheBeAsT.YaraX.Storage.Azure/ src/AdaskoTheBeAsT.YaraX.Storage.Azure/

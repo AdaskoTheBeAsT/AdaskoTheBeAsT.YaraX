@@ -19,7 +19,7 @@ metadata:
 
 # Package YARA-X Linux Native Libraries for .NET
 
-Integrate `lib/linux-x64/libyara_x_capi.so`, `lib/linux-musl-x64/libyara_x_capi.so`, and `lib/yara_x_capi.dll` into a .NET interop project so NuGet packing, local `ProjectReference` builds, RID-specific publishes, and Linux runtime loading all work cleanly.
+Integrate `lib/linux-x64/libyara_x_capi.so`, `lib/linux-musl-x64/libyara_x_capi.so`, and `lib/windows-x64/yara_x_capi.dll` into a .NET interop project so NuGet packing, local `ProjectReference` builds, RID-specific publishes, and Linux runtime loading all work cleanly.
 
 ## Supporting Files
 
@@ -41,29 +41,36 @@ Ensure the managed native loader handles all three runtime targets and fallback 
 3. **Fallback RID token:**
    - Produce `win-{arch}`, `osx-{arch}`, `linux-musl-{arch}` (when musl detected), or `linux-{arch}`.
 4. **Candidate search order (deduplicating identical RID/fallback paths):**
-   1. `{BaseDirectory}/YaraXLib/{fileName}` (backward-compatible Windows layout)
-   2. `{BaseDirectory}/runtimes/{runtimeIdentifier}/native/{fileName}`
-   3. `{BaseDirectory}/runtimes/{fallbackRuntimeIdentifier}/native/{fileName}`
+   1. `{BaseDirectory}/runtimes/{runtimeIdentifier}/native/{fileName}` (standard NuGet RID layout)
+   2. `{BaseDirectory}/runtimes/{fallbackRuntimeIdentifier}/native/{fileName}` (portable RID fallback)
+   3. `{BaseDirectory}/YaraXLib/{fileName}` (legacy backward-compatible layout)
    4. `{BaseDirectory}/{fileName}` (NuGet RID-specific publish layout)
 5. **Process pinning:**
    - YARA-X embeds `wasmtime`, which registers process-wide signal/VEH handlers. Keep loaded native handles pinned for process lifetime (for example via `PinnedLibraryCache`) and never unload `libyara_x_capi.so` while the process is alive.
 
-### Step 2: Configure Interop `.csproj` for Build, Publish, and NuGet Pack
+### Step 2: Configure Split Native SDK `.csproj` Projects and Meta-Packages
 
-Use a **single `<None>` item per native binary** (see [references/msbuild-templates.md](references/msbuild-templates.md)) with:
-- Absolute-rooted path via `$(MSBuildThisFileDirectory)..\..\lib\...` so `Condition="Exists(...)"` evaluates reliably in every context.
-- `CopyToOutputDirectory="PreserveNewest"` and `CopyToPublishDirectory="PreserveNewest"` so `ProjectReference` consumers (WebApi, CLI, test projects) receive the native binaries on both build and publish.
-- `Pack="true"`, `PackagePath="runtimes\<rid>\native\"` (directory with trailing slash), and `Visible="false"`.
+Separate managed MIT code (`src/AdaskoTheBeAsT.YaraX.Interop.Core`) from per-RID BSD-3-Clause native packages under `src/Native/` (`AdaskoTheBeAsT.YaraX.Native.<rid>` + `AdaskoTheBeAsT.YaraX.Native` meta-package) and expose the batteries-included `src/AdaskoTheBeAsT.YaraX.Interop` meta-package:
+- In `src/Native/Directory.Build.props`, set `<YaraXNativeVersion>` (mirroring upstream `VirusTotal/yara-x` without leading `v`, e.g. `1.25.0`), `<Version>$(YaraXNativeVersion)</Version>`, `<IncludeBuildOutput>false</IncludeBuildOutput>`, and `<PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>`.
+- Gate `<IsPackable>true</IsPackable>` in every `src/Native/*` `.csproj` on `'$(PackYaraXNativePackages)' == 'true'` AND binary existence so normal managed CI releases (`ci.yml`) do not re-pack native packages, while `.github/workflows/build-native.yml` passes `-p:PackYaraXNativePackages=true -p:RequireAllYaraXNativeBinaries=true -p:Version=<ver>`.
+- In each per-RID `Native.<rid>.csproj`, use a **single `<None>` item** (see [references/msbuild-templates.md](references/msbuild-templates.md)) with:
+  - Absolute-rooted path via `$(MSBuildThisFileDirectory)..\..\..\lib\<dir>\<file>` so `Condition="Exists(...)"` evaluates reliably in every context.
+  - `Link="runtimes\$(_YaraXNativeRid)\native\$(_YaraXNativeFileName)"`, `CopyToOutputDirectory="PreserveNewest"`, and `CopyToPublishDirectory="PreserveNewest"` so `ProjectReference` consumers (WebApi, Worker, RuleSync, test projects) receive the native binaries on both build and publish.
+  - `Pack="true"`, `PackagePath="runtimes\$(_YaraXNativeRid)\native\"` (directory with trailing slash), and `Visible="false"`.
+- In `Directory.Build.targets`, add `_ExcludeYaraXMetaPackageStubAssemblies` and `_ExcludeYaraXMetaPackageStubAssembliesOnPublish` so the empty stub DLLs from `Native*` / `Interop.MetaPackage` `ProjectReference`s never leak into build or publish outputs.
 
 **Critical NuGet Pack Gotcha:**
 Never define both `<Content Include="..." Pack="false" />` and `<None Include="..." Pack="true" />` pointing at the same file path. NuGet's `PackTask` feeds every `Pack="false"` item into `PackageFilesToExclude`, which overrides `Pack="true"` and silently drops all `runtimes/` binaries from the `.nupkg`. Using a single `<None>` item avoids both that bug and `contentFiles/` pollution.
 
 ### Step 3: Prune Foreign Native Binaries on RID-Specific Publish
 
-Add `_PruneForeignYaraXNativeLibrariesOnPublish` (`AfterTargets="ComputeFilesToPublish"`, `Condition="'$(RuntimeIdentifier)' != ''"`) in `Directory.Build.targets` (see [references/msbuild-templates.md](references/msbuild-templates.md)) so publishing for a specific RID keeps only its matching binary:
-- `win*-x64` -> keeps only `YaraXLib/yara_x_capi.dll`
-- `*musl*-x64` or `alpine*-x64` -> keeps only `runtimes/linux-musl-x64/native/libyara_x_capi.so`
-- Other Linux `*-x64` (`linux-x64`, `ubuntu.*-x64`, `debian.*-x64`, `azurelinux.*-x64`) -> keeps only `runtimes/linux-x64/native/libyara_x_capi.so`
+Add `_PruneForeignYaraXNativeLibrariesOnPublish` (`AfterTargets="ComputeFilesToPublish"`, `Condition="'$(RuntimeIdentifier)' != ''"`) in `Directory.Build.targets` (see [references/msbuild-templates.md](references/msbuild-templates.md)) so publishing for a specific RID keeps only its matching binary across all 8 RIDs (`win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`, `linux-musl-arm64`, `osx-arm64`, `osx-x64`):
+- `win*-x64` -> keeps only `runtimes/win-x64/native/yara_x_capi.dll` (and legacy `YaraXLib/yara_x_capi.dll` if present)
+- `win*-arm64` -> keeps only `runtimes/win-arm64/native/yara_x_capi.dll`
+- `*musl*-x64` / `alpine*-x64` -> keeps only `runtimes/linux-musl-x64/native/libyara_x_capi.so`
+- `*musl*-arm64` / `alpine*-arm64` -> keeps only `runtimes/linux-musl-arm64/native/libyara_x_capi.so`
+- Other Linux `*-x64` / `*-arm64` -> keeps only `runtimes/linux-x64/native/libyara_x_capi.so` / `runtimes/linux-arm64/native/libyara_x_capi.so`
+- `osx*-arm64` / `osx*-x64` -> keeps only `runtimes/osx-arm64/native/libyara_x_capi.dylib` / `runtimes/osx-x64/native/libyara_x_capi.dylib`
 - Portable publish (empty `RuntimeIdentifier`) -> skips target and keeps all available binaries.
 
 **Critical MSBuild Whitespace Gotcha:**
@@ -84,15 +91,25 @@ Place each `Condition="..."` on `<PropertyGroup>`, keeping `<_KeepWinX64YaraXNat
 
 ### Step 5: Validate Packing, RID Publish, and Linux Container Tests
 
-1. **Verify `.nupkg` contents** (must contain all three `runtimes/*/native/*` files and zero `contentFiles/`):
+1. **Verify native `.nupkg` contents** (each `Native.<rid>` contains only its `runtimes/<rid>/native/*`, `THIRD-PARTY-NOTICES.txt`, and `README.md` with zero `lib/` or `contentFiles/`; `AdaskoTheBeAsT.YaraX.Native` references the packed `Native.<rid>` packages):
    ```powershell
    $out = Join-Path $env:TEMP "yarax-pack-check"
    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $out
-   dotnet pack src\AdaskoTheBeAsT.YaraX.Interop\AdaskoTheBeAsT.YaraX.Interop.csproj -c Release -o $out
+   foreach ($proj in @(
+     'src\Native\AdaskoTheBeAsT.YaraX.Native.win-x64\AdaskoTheBeAsT.YaraX.Native.win-x64.csproj',
+     'src\Native\AdaskoTheBeAsT.YaraX.Native.linux-x64\AdaskoTheBeAsT.YaraX.Native.linux-x64.csproj',
+     'src\Native\AdaskoTheBeAsT.YaraX.Native.linux-musl-x64\AdaskoTheBeAsT.YaraX.Native.linux-musl-x64.csproj',
+     'src\Native\AdaskoTheBeAsT.YaraX.Native\AdaskoTheBeAsT.YaraX.Native.csproj'
+   )) {
+     dotnet pack $proj -c Release -p:PackYaraXNativePackages=true -o $out
+   }
    Add-Type -AssemblyName System.IO.Compression.FileSystem
-   $zip = [System.IO.Compression.ZipFile]::OpenRead((Get-ChildItem "$out\*.nupkg" | Select-Object -First 1).FullName)
-   $zip.Entries | ForEach-Object { "$($_.FullName) ($($_.Length))" }
-   $zip.Dispose()
+   Get-ChildItem "$out\*.nupkg" | ForEach-Object {
+     Write-Host "=== $($_.Name) ==="
+     $zip = [System.IO.Compression.ZipFile]::OpenRead($_.FullName)
+     $zip.Entries | ForEach-Object { "  $($_.FullName) ($($_.Length))" }
+     $zip.Dispose()
+   }
    ```
 
 2. **Verify RID-filtered `dotnet publish`** (each RID must contain **only** its matching binary):
