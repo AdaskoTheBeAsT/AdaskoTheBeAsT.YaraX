@@ -24,7 +24,7 @@
       then run scripts/update-native-package-version.ps1 to pin the latest published version (or pass -Version / YARAX_VERSION).
       Pass -p:UseLocalYaraXNativeProject=true to force the local src/Native ProjectReference during offline development.
     -->
-    <YaraXNativePackageVersion></YaraXNativePackageVersion>
+    <YaraXNativePackageVersion>1.25.0</YaraXNativePackageVersion>
     <UseLocalYaraXNativeProject Condition="'$(UseLocalYaraXNativeProject)' == '' And '$(YaraXNativePackageVersion)' == ''">true</UseLocalYaraXNativeProject>
   </PropertyGroup>
 
