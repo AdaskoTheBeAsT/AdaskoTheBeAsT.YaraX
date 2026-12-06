@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using AdaskoTheBeAsT.YaraX.Interop;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
@@ -18,6 +20,9 @@ namespace AdaskoTheBeAsT.YaraX.Benchmarks;
 [GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
 public class ScanBenchmarks : IDisposable
 {
+    private static readonly Lock NativeResolverLock = new();
+    private static readonly Dictionary<Assembly, (string Path, nint Handle)> NativeResolvers = [];
+
     private YaraXRules? _adaskoRules;
     private YaraXScanner? _adasko;
     private YaraxRulesHandle? _defenceRules;
@@ -38,16 +43,35 @@ public class ScanBenchmarks : IDisposable
     [Params("SmallMiss", "SmallHit", "DenseHit", "LargeRulesetMiss")]
     public string Scenario { get; set; } = null!;
 
-    [GlobalSetup(Targets = [nameof(AdaskoVerdict), nameof(AdaskoIdentify)])]
-    public void SetupAdasko() => SetupAdasko(useNativeExecutionGuard: false);
+    [GlobalSetup(Target = nameof(AdaskoVerdict))]
+    public void SetupAdaskoVerdict()
+    {
+        CreateAdaskoScanner(useNativeExecutionGuard: false);
+        VerifyResult(AdaskoVerdict());
+    }
+
+    [GlobalSetup(Target = nameof(AdaskoIdentify))]
+    public void SetupAdaskoIdentity()
+    {
+        CreateAdaskoScanner(useNativeExecutionGuard: false);
+        _adaskoIdentity = match =>
+        {
+            _matched |= match.IdentifierEquals("target"u8) && match.NamespaceEquals("default"u8);
+        };
+        VerifyResult(AdaskoIdentify());
+    }
 
     [GlobalSetup(Target = nameof(AdaskoGuardedVerdict))]
-    public void SetupAdaskoGuarded() => SetupAdasko(useNativeExecutionGuard: true);
+    public void SetupAdaskoGuarded()
+    {
+        CreateAdaskoScanner(useNativeExecutionGuard: true);
+        VerifyResult(AdaskoGuardedVerdict());
+    }
 
     [GlobalSetup(Target = nameof(AdaskoFastVerdict))]
     public void SetupAdaskoFast()
     {
-        SetupAdasko();
+        CreateAdaskoScanner(useNativeExecutionGuard: false);
         _adasko!.SetFastScan(enabled: true);
         VerifyResult(AdaskoFastVerdict());
     }
@@ -181,17 +205,43 @@ public class ScanBenchmarks : IDisposable
         var rid = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
         var filename = OperatingSystem.IsWindows() ? "yara_x_capi.dll" : "libyara_x_capi.so";
         var engine = Environment.GetEnvironmentVariable("YARAX_BENCHMARK_ENGINE");
-        var path = string.Equals(engine, "shared", StringComparison.Ordinal)
+        var rawPath = string.Equals(engine, "shared", StringComparison.Ordinal)
             ? YaraXNativeLibrary.ResolveLibraryPath()
             : Path.Combine(AppContext.BaseDirectory, "BenchmarkNative", package, rid, filename);
-        var handle = NativeLibrary.Load(path);
-        NativeLibrary.SetDllImportResolver(
-            assembly,
-            (
-                name,
-                _,
-                _) => name is "yara_x_capi" ? handle : nint.Zero);
-        return handle;
+        var path = Path.IsPathRooted(rawPath) ? Path.GetFullPath(rawPath) : rawPath;
+
+        lock (NativeResolverLock)
+        {
+            if (NativeResolvers.TryGetValue(assembly, out var existing))
+            {
+                if (!string.Equals(existing.Path, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        $"A native resolver is already registered for '{assembly.GetName().Name}' using '{existing.Path}' (requested '{path}').");
+                }
+
+                return existing.Handle;
+            }
+
+            var handle = NativeLibrary.Load(path);
+            try
+            {
+                NativeLibrary.SetDllImportResolver(
+                    assembly,
+                    (
+                        name,
+                        _,
+                        _) => name is "yara_x_capi" ? handle : nint.Zero);
+            }
+            catch
+            {
+                NativeLibrary.Free(handle);
+                throw;
+            }
+
+            NativeResolvers[assembly] = (path, handle);
+            return handle;
+        }
     }
 
     private string CreateWorkload()
@@ -220,16 +270,10 @@ public class ScanBenchmarks : IDisposable
         return SyntheticScanWorkload.TargetRule;
     }
 
-    private void SetupAdasko(bool useNativeExecutionGuard)
+    private void CreateAdaskoScanner(bool useNativeExecutionGuard)
     {
         _adaskoRules = YaraXRules.Compile(CreateWorkload());
         _adasko = _adaskoRules.CreateScanner(useNativeExecutionGuard);
-        _adaskoIdentity = match =>
-        {
-            _matched |= match.IdentifierEquals("target"u8) && match.NamespaceEquals("default"u8);
-        };
-        VerifyResult(AdaskoVerdict());
-        VerifyResult(AdaskoIdentify());
     }
 
     private void SetupDefence(BaseYaraxScanner.OnRuleHitDelegate callback)

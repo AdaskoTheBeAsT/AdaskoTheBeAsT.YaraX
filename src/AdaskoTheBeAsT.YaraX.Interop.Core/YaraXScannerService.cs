@@ -149,7 +149,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
             var result = await _dispatcher.ExecuteValueAsync(
                     (
                         session,
-                        token) => session.ScanFileCore(fullPath, fileLength, options, token),
+                        token) => session.ScanValidatedFile(fullPath, options, token),
                     TimeSpan.FromSeconds(config.DefaultExecutionTimeoutSeconds),
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -164,11 +164,14 @@ public sealed class YaraXScannerService : IYaraXScannerService
         }
         catch (Exception ex)
         {
+            var failedLength = ex is YaraXPayloadTooLargeException tooLarge
+                ? tooLarge.ActualBytes
+                : knownLength;
             YaraXTelemetry.RecordScanFailure(
                 activity,
                 ex,
                 Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds,
-                knownLength);
+                failedLength);
             throw;
         }
     }
@@ -636,7 +639,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
             return _dispatcher.ExecuteValueAsync(
                 (
                     session,
-                    token) => session.ScanFileCore(payload.TempFilePath, payload.FileLength, options, token),
+                    token) => session.ScanSpoolFile(payload.TempFilePath, payload.FileLength, options, token),
                 timeout,
                 cancellationToken);
         }

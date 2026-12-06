@@ -3,10 +3,15 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using AdaskoTheBeAsT.YaraX.Benchmarks;
+using AdaskoTheBeAsT.YaraX.Interop;
 using BenchmarkDotNet.Running;
 
+var isMuslLinux = OperatingSystem.IsLinux()
+                  && (YaraXNativeLibrary.IsMuslRuntimeIdentifier(RuntimeInformation.RuntimeIdentifier)
+                      || YaraXNativeLibrary.DetectMuslLinux(RuntimeInformation.ProcessArchitecture));
 if (RuntimeInformation.ProcessArchitecture != Architecture.X64
-    || (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()))
+    || (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+    || isMuslLinux)
 {
     throw new PlatformNotSupportedException("The three-package benchmark requires Windows x64 or glibc Linux x64.");
 }
@@ -34,7 +39,7 @@ static void MeasureFootprint(
     };
     (Action Setup, Func<bool> Scan) workload = package switch
     {
-        "adasko" => (benchmarks.SetupAdasko, benchmarks.AdaskoVerdict),
+        "adasko" => (benchmarks.SetupAdaskoVerdict, benchmarks.AdaskoVerdict),
         "defence" => (benchmarks.SetupDefenceVerdict, benchmarks.DefenceVerdict),
         "sharp" => (benchmarks.SetupSharpVerdict, benchmarks.SharpVerdict),
         _ => throw new ArgumentException($"Unknown package '{package}'.", nameof(package)),
