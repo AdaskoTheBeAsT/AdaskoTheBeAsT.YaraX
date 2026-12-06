@@ -39,7 +39,7 @@ Built in `rust:alpine` (`x86_64-unknown-linux-musl`, `--profile release-lto`, `-
 - **`DT_NEEDED`:**
   - `libgcc_s.so.1` (preinstalled in `mcr.microsoft.com/dotnet/aspnet:*-alpine`)
   - `libc.musl-x86_64.so.1`
-- **GLIBC dependencies:** None (zero `libc.so.6` or `GLIBC_*` entries)
+- **GLIBC dependencies:** None (zero `libc.so.6`, `libm.so.6`, or `ld-linux*` entries in `DT_NEEDED` or `Version needs`; note that on Alpine `aarch64`, musl-linked `libgcc_s.so.1` exports DWARF unwind symbols tagged `GLIBC_2.0`, so verify `DT_NEEDED` and `Version needs` `File:` entries rather than grepping all of `readelf --version-info` for `GLIBC_`)
 - **Exported `yrx_*` symbols (`nm -D --defined-only`):** `55`
 
 Manual re-verification command against an existing binary:

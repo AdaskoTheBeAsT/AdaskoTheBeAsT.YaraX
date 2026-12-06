@@ -123,7 +123,7 @@ Both build scripts run these verification gates automatically inside the build c
 | `DT_SONAME` | `libyara_x_capi.so` | `libyara_x_capi.so` |
 | `DT_NEEDED` | `libgcc_s.so.1`, `libm.so.6`, `libc.so.6`, `ld-linux-x86-64.so.2` (no `musl`) | `libgcc_s.so.1`, `libc.musl-x86_64.so.1` (no `libc.so.6`) |
 | `ldd` | Zero `not found` entries | Zero `not found` entries |
-| Max `GLIBC_*` version | `<= 2.34` (guarantees Debian 12+, Ubuntu 22.04+, Chiseled, Azure Linux) | None (musl has no GLIBC symbol versions) |
+| Max `GLIBC_*` version | `<= 2.34` (guarantees Debian 12+, Ubuntu 22.04+, Chiseled, Azure Linux) | No glibc `DT_NEEDED` or `Version needs` (`File: libc.so.6`/`ld-linux*`); note Alpine `aarch64` `libgcc_s.so.1` tags unwind symbols `GLIBC_2.0` |
 | Exported `yrx_*` symbols | `> 0` (`55` in `v1.25.0`) | `> 0` (`55` in `v1.25.0`) |
 | Stripped binary size | ~22 MB (for `v1.25.0`) | ~22 MB (for `v1.25.0`) |
 

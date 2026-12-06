@@ -394,13 +394,27 @@ jobs:
               grep -F "$EXPECTED_ARCH" /tmp/elf_hdr.txt
               readelf -d "$SO" > /tmp/elf_dyn.txt
               grep -E "SONAME.*\[libyara_x_capi\.so\]" /tmp/elf_dyn.txt
-              grep -F "$EXPECTED_MUSL_LIB" /tmp/elf_dyn.txt
-              readelf --version-info "$SO" > /tmp/elf_ver.txt
-              if grep -q "GLIBC_" /tmp/elf_ver.txt; then
-                echo "ERROR: Unexpected GLIBC symbol found in Alpine musl library." >&2
+              grep -F "NEEDED" /tmp/elf_dyn.txt | grep -F "[$EXPECTED_MUSL_LIB]"
+              if grep -E "NEEDED.*\[(libc\.so\.6|libm\.so\.6|ld-linux[^]]*)\]" /tmp/elf_dyn.txt; then
+                echo "ERROR: Unexpected glibc NEEDED dependency found in Alpine musl library." >&2
+                cat /tmp/elf_dyn.txt >&2
                 exit 1
               fi
-              ldd "$SO"
+              readelf --version-info "$SO" > /tmp/elf_ver.txt
+              # Alpine aarch64 libgcc_s.so.1 exports unwind symbols under the historical GLIBC_2.0
+              # version tag while linking purely against libc.musl-aarch64.so.1; verify that
+              # Version needs never reference glibc shared libraries.
+              if grep -E "File:[[:space:]]+(libc\.so\.6|libm\.so\.6|ld-linux)" /tmp/elf_ver.txt; then
+                echo "ERROR: Unexpected glibc version-needs reference found in Alpine musl library." >&2
+                cat /tmp/elf_ver.txt >&2
+                exit 1
+              fi
+              ldd "$SO" > /tmp/elf_ldd.txt
+              cat /tmp/elf_ldd.txt
+              if grep -qiE "not found|libc\.so\.6|ld-linux" /tmp/elf_ldd.txt; then
+                echo "ERROR: Unresolved or glibc runtime dependency detected by ldd." >&2
+                exit 1
+              fi
 
               nm -D --defined-only "$SO" > /tmp/elf_syms.txt
               grep -q " yrx_compile$" /tmp/elf_syms.txt
