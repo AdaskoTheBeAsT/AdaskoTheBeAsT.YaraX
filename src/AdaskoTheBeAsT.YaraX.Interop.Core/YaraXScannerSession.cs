@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Threading;
 using AdaskoTheBeAsT.Interop.Threading;
 using AdaskoTheBeAsT.YaraX.Contracts;
@@ -93,6 +95,46 @@ public sealed class YaraXScannerSession : IDisposable
 
         _disposed = true;
         _scanner.Dispose();
+    }
+
+    [SuppressMessage(
+        "Security",
+        "SCS0018:Potential Path Traversal vulnerability",
+        Justification = "Caller supplies target file path to scan explicitly.")]
+    internal YaraXScanResult ScanValidatedFile(
+        string fullPath,
+        YaraXScanOptions? options,
+        CancellationToken cancellationToken)
+    {
+        EnsureValidSessionState();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var info = new FileInfo(fullPath);
+        if (!info.Exists)
+        {
+            throw new FileNotFoundException($"File to scan '{fullPath}' was not found.", fullPath);
+        }
+
+        var currentLength = info.Length;
+        if (currentLength > _maxFileBytes)
+        {
+            throw new YaraXPayloadTooLargeException(_maxFileBytes, currentLength);
+        }
+
+        RefreshScannerIfNeeded();
+        return _scanner.ScanFileCore(fullPath, currentLength, options ?? _defaultOptions);
+    }
+
+    internal YaraXScanResult ScanSpoolFile(
+        string fullPath,
+        long fileLength,
+        YaraXScanOptions? options,
+        CancellationToken cancellationToken)
+    {
+        EnsureValidSessionState();
+        cancellationToken.ThrowIfCancellationRequested();
+        RefreshScannerIfNeeded();
+        return _scanner.ScanFileCore(fullPath, fileLength, options ?? _defaultOptions);
     }
 
     private static YaraXScanOptions CreateDefaultOptions(YaraXConfiguration configuration) =>

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Platforms>AnyCPU;x64</Platforms>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>AdaskoTheBeAsT.YaraX.Interop</AssemblyName>
+    <RootNamespace>AdaskoTheBeAsT.YaraX.Interop</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <PackageId>AdaskoTheBeAsT.YaraX.Interop.Core</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Interop.Core</Title>
+    <Description>Managed .NET native interop wrapper (MIT, without bundled native binaries) for VirusTotal YARA-X, including zero-downtime hot-reloadable rules provider, hosted thread-affine scanning worker pool, and YARA Forge rule sync. Pair with one or more AdaskoTheBeAsT.YaraX.Native.&lt;rid&gt; packages or AdaskoTheBeAsT.YaraX.Native (or install the batteries-included AdaskoTheBeAsT.YaraX.Interop meta-package).</Description>
+    <PackageTags>yara;yara-x;virustotal;yara-forge;interop;native;core;security;malware;scanner</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution" Version="3.1.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution.Hosting" Version="3.1.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Threading" Version="5.0.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Unmanaged" Version="5.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

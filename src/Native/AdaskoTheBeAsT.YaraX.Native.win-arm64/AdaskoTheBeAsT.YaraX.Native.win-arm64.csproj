@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <_YaraXNativeRid>win-arm64</_YaraXNativeRid>
+    <_YaraXNativeFileName>yara_x_capi.dll</_YaraXNativeFileName>
+    <_YaraXNativeBinaryPath>$(MSBuildThisFileDirectory)..\..\..\lib\windows-arm64\$(_YaraXNativeFileName)</_YaraXNativeBinaryPath>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <PackageId>AdaskoTheBeAsT.YaraX.Native.win-arm64</PackageId>
+    <Title>AdaskoTheBeAsT.YaraX.Native.win-arm64</Title>
+    <Description>Precompiled VirusTotal YARA-X C API native library (yara_x_capi.dll, BSD 3-Clause) for Windows ARM64 (win-arm64). Pair with AdaskoTheBeAsT.YaraX.Interop.Core.</Description>
+    <PackageTags>yara;yara-x;virustotal;native;win-arm64;windows;arm64;security;malware;scanner</PackageTags>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PackYaraXNativePackages)' == 'true' And Exists('$(_YaraXNativeBinaryPath)')">
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)..\..\..\THIRD-PARTY-NOTICES.txt"
+          Pack="true"
+          PackagePath="\"
+          Visible="false" />
+    <None Include="$(_YaraXNativeBinaryPath)"
+          Condition="Exists('$(_YaraXNativeBinaryPath)')"
+          Link="runtimes\$(_YaraXNativeRid)\native\$(_YaraXNativeFileName)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Pack="true"
+          PackagePath="runtimes\$(_YaraXNativeRid)\native\"
+          Visible="false" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,28 @@
+<Project>
+  <PropertyGroup>
+    <IsYaraXMetaOrNativePackage>true</IsYaraXMetaOrNativePackage>
+  </PropertyGroup>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!--
+      Native NuGet package version mirrors upstream VirusTotal/yara-x (without leading 'v').
+      Overridden in .github/workflows/build-native.yml via -p:Version=<version> (derived from YARAX_VERSION).
+    -->
+    <YaraXNativeVersion Condition="'$(YaraXNativeVersion)' == ''">1.25.0</YaraXNativeVersion>
+    <Version>$(YaraXNativeVersion)</Version>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Platforms>AnyCPU;x64</Platforms>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <DebugType>none</DebugType>
+    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+    <SonarQubeExclude>true</SonarQubeExclude>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+</Project>

@@ -21,7 +21,8 @@
   </PropertyGroup>
 
   <!-- Based on article https://www.thomaslevesque.com/2017/09/18/common-msbuild-properties-and-items-with-directory-build-props/ -->
-  <ItemGroup>
+  <ItemGroup
+    Condition="'$(IsYaraXMetaOrNativePackage)' != 'true' And '$(MSBuildProjectName)' != 'AdaskoTheBeAsT.YaraX.Interop'">
     <!-- Add reference to analyzers to all projects  -->
     <PackageReference Include="AdaskoTheBeAsT.AsyncFixer" Version="2.1.0.300" PrivateAssets="all"
                       ExcludeAssets="runtime" />

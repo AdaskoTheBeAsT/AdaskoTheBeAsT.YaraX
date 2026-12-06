@@ -1,0 +1,800 @@
+name: Build and Publish Native YARA-X Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      yarax_version:
+        description: >-
+          Upstream VirusTotal/yara-x git tag to build (e.g. v1.25.0).
+          Leave empty to use the repository variable YARAX_VERSION.
+        required: false
+        type: string
+        default: ""
+      package_version:
+        description: >-
+          Optional NuGet package version override (e.g. 1.25.0 or 1.25.0.1).
+          Leave empty to use repository variable YARAX_NATIVE_PACKAGE_VERSION,
+          or derive directly from YARAX_VERSION (stripping any leading 'v').
+        required: false
+        type: string
+        default: ""
+      publish_to_nuget:
+        description: >-
+          Publish all 9 native NuGet packages (8 per-RID + AdaskoTheBeAsT.YaraX.Native)
+          to NuGet.org via OIDC Trusted Publishing. Leave unchecked for a build-and-verify dry run.
+        required: false
+        type: boolean
+        default: false
+      create_interop_update_pr:
+        description: >-
+          When publishing to NuGet.org, automatically open a pull request updating
+          <YaraXNativePackageVersion> in AdaskoTheBeAsT.YaraX.Interop.csproj.
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-native-${{ inputs.yarax_version || vars.YARAX_VERSION || github.ref }}-${{ inputs.package_version || vars.YARAX_NATIVE_PACKAGE_VERSION || 'auto' }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-version:
+    name: Resolve YARA-X Version
+    runs-on: ubuntu-latest
+    outputs:
+      yarax_version: ${{ steps.resolve.outputs.yarax_version }}
+      package_version: ${{ steps.resolve.outputs.package_version }}
+    steps:
+      - name: Resolve and validate upstream tag and NuGet version
+        id: resolve
+        shell: bash
+        env:
+          INPUT_YARAX_VERSION: ${{ inputs.yarax_version }}
+          VAR_YARAX_VERSION: ${{ vars.YARAX_VERSION }}
+          INPUT_PACKAGE_VERSION: ${{ inputs.package_version }}
+          VAR_YARAX_NATIVE_PACKAGE_VERSION: ${{ vars.YARAX_NATIVE_PACKAGE_VERSION }}
+          INPUT_PUBLISH_TO_NUGET: ${{ inputs.publish_to_nuget }}
+          INPUT_CREATE_INTEROP_UPDATE_PR: ${{ inputs.create_interop_update_pr }}
+        run: |
+          set -euo pipefail
+
+          trim() {
+            local s="$1"
+            s="${s#"${s%%[![:space:]]*}"}"
+            s="${s%"${s##*[![:space:]]}"}"
+            printf '%s' "$s"
+          }
+
+          input_yarax="$(trim "${INPUT_YARAX_VERSION:-}")"
+          var_yarax="$(trim "${VAR_YARAX_VERSION:-}")"
+          yarax_version="${input_yarax:-${var_yarax}}"
+
+          if [ -z "$yarax_version" ]; then
+            echo "::error::Neither workflow input 'yarax_version' nor repository variable 'YARAX_VERSION' is set."
+            exit 1
+          fi
+
+          if [[ ! "$yarax_version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid YARA-X version/tag format: '$yarax_version'. Expected e.g. v1.25.0."
+            exit 1
+          fi
+
+          if ! git ls-remote --exit-code --tags --refs https://github.com/VirusTotal/yara-x.git "refs/tags/${yarax_version}" >/dev/null; then
+            echo "::error::Tag '${yarax_version}' was not found on https://github.com/VirusTotal/yara-x.git."
+            exit 1
+          fi
+
+          input_pkg="$(trim "${INPUT_PACKAGE_VERSION:-}")"
+          var_pkg="$(trim "${VAR_YARAX_NATIVE_PACKAGE_VERSION:-}")"
+          if [ -n "$input_pkg" ]; then
+            package_version="${input_pkg#[vV]}"
+            package_version_source="workflow input 'package_version'"
+          elif [ -n "$var_pkg" ]; then
+            package_version="${var_pkg#[vV]}"
+            package_version_source="repository variable 'YARAX_NATIVE_PACKAGE_VERSION'"
+          else
+            package_version="${yarax_version#[vV]}"
+            package_version_source="derived from YARAX_VERSION"
+          fi
+
+          if [[ ! "$package_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid NuGet package version: '$package_version'."
+            exit 1
+          fi
+
+          {
+            echo "yarax_version=${yarax_version}"
+            echo "package_version=${package_version}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Native YARA-X Build Configuration"
+            echo ""
+            echo "| Setting | Value |"
+            echo "| --- | --- |"
+            echo "| Upstream Tag (\`VirusTotal/yara-x\`) | \`${yarax_version}\` |"
+            echo "| Native NuGet Package Version | \`${package_version}\` (${package_version_source}) |"
+            echo "| Publish to NuGet.org | \`${INPUT_PUBLISH_TO_NUGET}\` |"
+            echo "| Open Interop Version-Sync PR | \`${INPUT_CREATE_INTEROP_UPDATE_PR}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-native:
+    name: Build ${{ matrix.rid }}
+    needs: resolve-version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            lib_dir: windows-x64
+            os: windows-latest
+            kind: windows
+            rust_target: x86_64-pc-windows-msvc
+            binary_name: yara_x_capi.dll
+            expected_arch: Amd64
+
+          - rid: win-arm64
+            lib_dir: windows-arm64
+            os: windows-11-arm
+            kind: windows
+            rust_target: aarch64-pc-windows-msvc
+            binary_name: yara_x_capi.dll
+            expected_arch: Arm64
+
+          - rid: linux-x64
+            lib_dir: linux-x64
+            os: ubuntu-latest
+            kind: linux-glibc
+            rust_target: x86_64-unknown-linux-gnu
+            binary_name: libyara_x_capi.so
+            expected_arch: X86-64
+
+          - rid: linux-arm64
+            lib_dir: linux-arm64
+            os: ubuntu-24.04-arm
+            kind: linux-glibc
+            rust_target: aarch64-unknown-linux-gnu
+            binary_name: libyara_x_capi.so
+            expected_arch: AArch64
+
+          - rid: linux-musl-x64
+            lib_dir: linux-musl-x64
+            os: ubuntu-latest
+            kind: linux-musl
+            rust_target: x86_64-unknown-linux-musl
+            binary_name: libyara_x_capi.so
+            expected_arch: X86-64
+            expected_musl_lib: libc.musl-x86_64.so.1
+
+          - rid: linux-musl-arm64
+            lib_dir: linux-musl-arm64
+            os: ubuntu-24.04-arm
+            kind: linux-musl
+            rust_target: aarch64-unknown-linux-musl
+            binary_name: libyara_x_capi.so
+            expected_arch: AArch64
+            expected_musl_lib: libc.musl-aarch64.so.1
+
+          - rid: osx-arm64
+            lib_dir: osx-arm64
+            os: macos-latest
+            kind: macos
+            rust_target: aarch64-apple-darwin
+            binary_name: libyara_x_capi.dylib
+            expected_arch: arm64
+
+          - rid: osx-x64
+            lib_dir: osx-x64
+            os: macos-latest
+            kind: macos
+            rust_target: x86_64-apple-darwin
+            binary_name: libyara_x_capi.dylib
+            expected_arch: x86_64
+
+    steps:
+      - name: Checkout VirusTotal/yara-x
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: VirusTotal/yara-x
+          ref: refs/tags/${{ needs.resolve-version.outputs.yarax_version }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: yara-x
+
+      - name: Install Rust toolchain (Windows & macOS)
+        if: matrix.kind == 'windows' || matrix.kind == 'macos'
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+          targets: ${{ matrix.rust_target }}
+
+      - name: Build and verify Windows yara_x_capi.dll
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
+          RUST_TARGET: ${{ matrix.rust_target }}
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location yara-x
+          try {
+            cargo build --locked -p yara-x-capi --profile release-lto --target $env:RUST_TARGET
+            if ($LASTEXITCODE -ne 0) {
+              throw "cargo build failed with exit code $LASTEXITCODE."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+          $dllPath = Join-Path "yara-x" "target/$env:RUST_TARGET/release-lto/yara_x_capi.dll"
+          if (-not (Test-Path -LiteralPath $dllPath)) {
+            throw "Expected output DLL not found at '$dllPath'."
+          }
+
+          New-Item -ItemType Directory -Force -Path "out" | Out-Null
+          $outDll = Join-Path "out" "yara_x_capi.dll"
+          Copy-Item -LiteralPath $dllPath -Destination $outDll -Force
+
+          # Verify PE architecture, Nano Server CRT-free imports, and exported yrx_* ABI symbols
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $outDll))
+          $ms = [System.IO.MemoryStream]::new($bytes)
+          $pe = [System.Reflection.PortableExecutable.PEReader]::new($ms)
+          try {
+            $hdr = $pe.PEHeaders
+            $machine = $hdr.CoffHeader.Machine.ToString()
+            Write-Host "PE Machine: $machine"
+            if ($machine -ne $env:EXPECTED_ARCH) {
+              throw "Unexpected PE machine '$machine' (expected '$env:EXPECTED_ARCH')."
+            }
+
+            function Read-CString([byte[]]$buf, [int]$offset) {
+              $end = $offset
+              while ($end -lt $buf.Length -and $buf[$end] -ne 0) { $end++ }
+              return [System.Text.Encoding]::ASCII.GetString($buf, $offset, $end - $offset)
+            }
+
+            function Rva-To-Offset($headers, [int]$rva) {
+              $idx = $headers.GetContainingSectionIndex($rva)
+              if ($idx -lt 0) { return -1 }
+              $sec = $headers.SectionHeaders[$idx]
+              return ($rva - $sec.VirtualAddress) + $sec.PointerToRawData
+            }
+
+            $imports = @()
+            $impDir = $hdr.PEHeader.ImportTableDirectory
+            if ($impDir.RelativeVirtualAddress -ne 0) {
+              $off = Rva-To-Offset $hdr $impDir.RelativeVirtualAddress
+              while ($true) {
+                $nameRva = [System.BitConverter]::ToInt32($bytes, $off + 12)
+                if ($nameRva -eq 0) { break }
+                $nameOff = Rva-To-Offset $hdr $nameRva
+                $imports += Read-CString $bytes $nameOff
+                $off += 20
+              }
+            }
+            Write-Host "PE Imports: $($imports -join ', ')"
+            $forbiddenCrt = @($imports | Where-Object { $_ -match '^(vcruntime|msvcp|ucrtbase|api-ms-win-crt)' })
+            if ($forbiddenCrt.Count -gt 0) {
+              throw "Unexpected dynamic CRT imports (breaks Nano Server): $($forbiddenCrt -join ', ')"
+            }
+
+            $exports = @()
+            $expDir = $hdr.PEHeader.ExportTableDirectory
+            if ($expDir.RelativeVirtualAddress -ne 0) {
+              $off = Rva-To-Offset $hdr $expDir.RelativeVirtualAddress
+              $numNames = [System.BitConverter]::ToInt32($bytes, $off + 24)
+              $namesRva = [System.BitConverter]::ToInt32($bytes, $off + 32)
+              $namesOff = Rva-To-Offset $hdr $namesRva
+              for ($i = 0; $i -lt $numNames; $i++) {
+                $strRva = [System.BitConverter]::ToInt32($bytes, $namesOff + ($i * 4))
+                $strOff = Rva-To-Offset $hdr $strRva
+                $exports += Read-CString $bytes $strOff
+              }
+            }
+            $yrxExports = @($exports | Where-Object { $_ -like 'yrx_*' })
+            Write-Host "Exported yrx_* symbols: $($yrxExports.Count)"
+            foreach ($required in @('yrx_compile', 'yrx_scanner_scan', 'yrx_rules_destroy')) {
+              if ($exports -notcontains $required) {
+                throw "Required export '$required' missing from yara_x_capi.dll."
+              }
+            }
+            if ($yrxExports.Count -lt 50) {
+              throw "Expected at least 50 yrx_* exports, found $($yrxExports.Count)."
+            }
+          }
+          finally {
+            $pe.Dispose()
+            $ms.Dispose()
+          }
+
+      - name: Build and verify Linux glibc libyara_x_capi.so (Debian 12 Bookworm)
+        if: matrix.kind == 'linux-glibc'
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/yara-x:/src:ro" \
+            -v "$GITHUB_WORKSPACE/out:/out" \
+            -e RUST_TARGET="$RUST_TARGET" \
+            -e EXPECTED_ARCH="$EXPECTED_ARCH" \
+            rust:bookworm \
+            bash -euxo pipefail -c '
+              cp -a /src /tmp/build
+              cd /tmp/build
+              RUSTFLAGS="-C link-arg=-Wl,-soname,libyara_x_capi.so" \
+                cargo build --locked -p yara-x-capi --profile release-lto --target "$RUST_TARGET"
+              SO="/tmp/build/target/${RUST_TARGET}/release-lto/libyara_x_capi.so"
+              strip --strip-unneeded "$SO"
+
+              readelf -h "$SO" > /tmp/elf_hdr.txt
+              grep -F "$EXPECTED_ARCH" /tmp/elf_hdr.txt
+              readelf -d "$SO" > /tmp/elf_dyn.txt
+              grep -E "SONAME.*\[libyara_x_capi\.so\]" /tmp/elf_dyn.txt
+              ldd "$SO"
+
+              readelf --version-info "$SO" > /tmp/elf_ver.txt
+              max_glibc="$( (grep -oE "GLIBC_[0-9]+\.[0-9]+" /tmp/elf_ver.txt || true) | sed "s/GLIBC_//" | sort -V | tail -n 1 )"
+              echo "Highest GLIBC symbol version: ${max_glibc:-none}"
+              if [ -n "$max_glibc" ]; then
+                if [ "$(printf "%s\n2.36\n" "$max_glibc" | sort -V | tail -n 1)" != "2.36" ]; then
+                  echo "ERROR: GLIBC symbol version $max_glibc exceeds Debian 12 Bookworm ceiling (2.36)." >&2
+                  exit 1
+                fi
+              fi
+
+              nm -D --defined-only "$SO" > /tmp/elf_syms.txt
+              grep -q " yrx_compile$" /tmp/elf_syms.txt
+              grep -q " yrx_scanner_scan$" /tmp/elf_syms.txt
+              grep -q " yrx_rules_destroy$" /tmp/elf_syms.txt
+              yrx_count="$(grep -c " yrx_" /tmp/elf_syms.txt)"
+              echo "Exported yrx_* symbols: $yrx_count"
+              [ "$yrx_count" -ge 50 ]
+
+              install -m 0644 "$SO" /out/libyara_x_capi.so
+            '
+
+      - name: Build and verify Linux musl libyara_x_capi.so (Alpine)
+        if: matrix.kind == 'linux-musl'
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+          EXPECTED_MUSL_LIB: ${{ matrix.expected_musl_lib }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/yara-x:/src:ro" \
+            -v "$GITHUB_WORKSPACE/out:/out" \
+            -e RUST_TARGET="$RUST_TARGET" \
+            -e EXPECTED_ARCH="$EXPECTED_ARCH" \
+            -e EXPECTED_MUSL_LIB="$EXPECTED_MUSL_LIB" \
+            rust:alpine \
+            sh -eux -c '
+              apk add --no-cache gcc musl-dev binutils
+              cp -a /src /tmp/build
+              cd /tmp/build
+              rm -f /tmp/build/.cargo/config.toml
+              RUSTFLAGS="-C target-feature=-crt-static -C link-arg=-Wl,-soname,libyara_x_capi.so" \
+                cargo build --locked -p yara-x-capi --profile release-lto --target "$RUST_TARGET"
+              SO="/tmp/build/target/${RUST_TARGET}/release-lto/libyara_x_capi.so"
+              strip --strip-unneeded "$SO"
+
+              readelf -h "$SO" > /tmp/elf_hdr.txt
+              grep -F "$EXPECTED_ARCH" /tmp/elf_hdr.txt
+              readelf -d "$SO" > /tmp/elf_dyn.txt
+              grep -E "SONAME.*\[libyara_x_capi\.so\]" /tmp/elf_dyn.txt
+              grep -F "$EXPECTED_MUSL_LIB" /tmp/elf_dyn.txt
+              readelf --version-info "$SO" > /tmp/elf_ver.txt
+              if grep -q "GLIBC_" /tmp/elf_ver.txt; then
+                echo "ERROR: Unexpected GLIBC symbol found in Alpine musl library." >&2
+                exit 1
+              fi
+              ldd "$SO"
+
+              nm -D --defined-only "$SO" > /tmp/elf_syms.txt
+              grep -q " yrx_compile$" /tmp/elf_syms.txt
+              grep -q " yrx_scanner_scan$" /tmp/elf_syms.txt
+              grep -q " yrx_rules_destroy$" /tmp/elf_syms.txt
+              yrx_count="$(grep -c " yrx_" /tmp/elf_syms.txt)"
+              echo "Exported yrx_* symbols: $yrx_count"
+              [ "$yrx_count" -ge 50 ]
+
+              install -m 0644 "$SO" /out/libyara_x_capi.so
+            '
+
+      - name: Build and verify macOS libyara_x_capi.dylib
+        if: matrix.kind == 'macos'
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
+          RUSTFLAGS: "-C link-arg=-Wl,-install_name,@rpath/libyara_x_capi.dylib"
+          RUST_TARGET: ${{ matrix.rust_target }}
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+        run: |
+          set -euo pipefail
+          cd yara-x
+          cargo build --locked -p yara-x-capi --profile release-lto --target "$RUST_TARGET"
+          cd ..
+
+          DYLIB="yara-x/target/${RUST_TARGET}/release-lto/libyara_x_capi.dylib"
+          mkdir -p out
+          cp "$DYLIB" out/libyara_x_capi.dylib
+          strip -x out/libyara_x_capi.dylib
+
+          archs="$(lipo -archs out/libyara_x_capi.dylib)"
+          echo "Mach-O archs: $archs"
+          [ "$archs" = "$EXPECTED_ARCH" ]
+
+          otool -D out/libyara_x_capi.dylib > /tmp/macho_id.txt
+          grep -Fx "@rpath/libyara_x_capi.dylib" /tmp/macho_id.txt
+          otool -L out/libyara_x_capi.dylib > /tmp/macho_deps.txt
+          cat /tmp/macho_deps.txt
+          if grep -E "(/opt/homebrew|/usr/local)" /tmp/macho_deps.txt; then
+            echo "ERROR: Unexpected non-system library dependency in libyara_x_capi.dylib." >&2
+            exit 1
+          fi
+
+          nm -gU out/libyara_x_capi.dylib > /tmp/macho_syms.txt
+          grep -q " _yrx_compile$" /tmp/macho_syms.txt
+          grep -q " _yrx_scanner_scan$" /tmp/macho_syms.txt
+          grep -q " _yrx_rules_destroy$" /tmp/macho_syms.txt
+          yrx_count="$(grep -c " _yrx_" /tmp/macho_syms.txt)"
+          echo "Exported _yrx_* symbols: $yrx_count"
+          [ "$yrx_count" -ge 50 ]
+
+      - name: Upload native binary artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.rid }}
+          path: out/${{ matrix.binary_name }}
+          if-no-files-found: error
+
+  pack-and-verify:
+    name: Smoke-Test and Pack 9 Native NuGet Packages
+    needs: [resolve-version, build-native]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout AdaskoTheBeAsT.YaraX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Download all 8 native binary artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          path: downloaded-native
+
+      - name: Stage native binaries into lib/ and record checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $targets = @(
+            @{ Rid = 'win-x64';          LibDir = 'windows-x64';      File = 'yara_x_capi.dll' },
+            @{ Rid = 'win-arm64';        LibDir = 'windows-arm64';    File = 'yara_x_capi.dll' },
+            @{ Rid = 'linux-x64';        LibDir = 'linux-x64';        File = 'libyara_x_capi.so' },
+            @{ Rid = 'linux-arm64';      LibDir = 'linux-arm64';      File = 'libyara_x_capi.so' },
+            @{ Rid = 'linux-musl-x64';   LibDir = 'linux-musl-x64';   File = 'libyara_x_capi.so' },
+            @{ Rid = 'linux-musl-arm64'; LibDir = 'linux-musl-arm64'; File = 'libyara_x_capi.so' },
+            @{ Rid = 'osx-arm64';        LibDir = 'osx-arm64';        File = 'libyara_x_capi.dylib' },
+            @{ Rid = 'osx-x64';          LibDir = 'osx-x64';          File = 'libyara_x_capi.dylib' }
+          )
+
+          $summary = New-Object System.Collections.Generic.List[string]
+          $summary.Add("## Built Native Binaries")
+          $summary.Add("")
+          $summary.Add("| RID | File | Size (bytes) | SHA-256 |")
+          $summary.Add("| --- | --- | ---: | --- |")
+
+          foreach ($t in $targets) {
+            $src = Join-Path "downloaded-native" "native-$($t.Rid)/$($t.File)"
+            if (-not (Test-Path -LiteralPath $src)) {
+              throw "Missing downloaded artifact binary: '$src'."
+            }
+
+            $destDir = Join-Path "lib" $t.LibDir
+            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+            $dest = Join-Path $destDir $t.File
+            Copy-Item -LiteralPath $src -Destination $dest -Force
+
+            $info = Get-Item -LiteralPath $dest
+            if ($info.Length -le 0) {
+              throw "Native binary '$dest' is empty."
+            }
+
+            $hash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant()
+            $summary.Add("| ``$($t.Rid)`` | ``$($t.File)`` | $($info.Length) | ``$hash`` |")
+          }
+
+          $summary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Setup .NET SDK
+        uses: AdaskoTheBeAsT/github-actions/.github/actions/dotnet/setup-dotnet-sdks@v2
+        with:
+          dotnet_versions: ${{ vars.DOTNET_VERSIONS }}
+          use_global_json: true
+          show_info: true
+
+      - name: Run managed interop unit tests against freshly built linux-x64 native binary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet test test/unit/AdaskoTheBeAsT.YaraX.Interop.Test/AdaskoTheBeAsT.YaraX.Interop.Test.csproj `
+            -f net11.0 `
+            -p:UseLocalYaraXNativeProject=true
+          if ($LASTEXITCODE -ne 0) {
+            throw "Interop unit smoke test failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Pack all 8 per-RID packages and AdaskoTheBeAsT.YaraX.Native meta-package
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ needs.resolve-version.outputs.package_version }}
+          ContinuousIntegrationBuild: "true"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $outputDir = Join-Path $env:GITHUB_WORKSPACE "artifacts/nuget-native"
+          New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
+
+          $projects = @(
+            'src/Native/AdaskoTheBeAsT.YaraX.Native.win-x64/AdaskoTheBeAsT.YaraX.Native.win-x64.csproj',
+            'src/Native/AdaskoTheBeAsT.YaraX.Native.win-arm64/AdaskoTheBeAsT.YaraX.Native.win-arm64.csproj',
+            'src/Native/AdaskoTheBeAsT.YaraX.Native.linux-x64/AdaskoTheBeAsT.YaraX.Native.linux-x64.csproj',
+            'src/Native/AdaskoTheBeAsT.YaraX.Native.linux-arm64/AdaskoTheBeAsT.YaraX.Native.linux-arm64.csproj',
+            'src/Native/AdaskoTheBeAsT.YaraX.Native.linux-musl-x64/AdaskoTheBeAsT.YaraX.Native.linux-musl-x64.csproj',
+            'src/Native/AdaskoTheBeAsT.YaraX.Native.linux-musl-arm64/AdaskoTheBeAsT.YaraX.Native.linux-musl-arm64.csproj',
+            'src/Native/AdaskoTheBeAsT.YaraX.Native.osx-arm64/AdaskoTheBeAsT.YaraX.Native.osx-arm64.csproj',
+            'src/Native/AdaskoTheBeAsT.YaraX.Native.osx-x64/AdaskoTheBeAsT.YaraX.Native.osx-x64.csproj',
+            'src/Native/AdaskoTheBeAsT.YaraX.Native/AdaskoTheBeAsT.YaraX.Native.csproj'
+          )
+
+          foreach ($proj in $projects) {
+            Write-Host "Packing $proj at version $env:PACKAGE_VERSION..."
+            dotnet pack $proj `
+              --configuration Release `
+              -p:PackYaraXNativePackages=true `
+              -p:RequireAllYaraXNativeBinaries=true `
+              -p:Version=$env:PACKAGE_VERSION `
+              -o $outputDir
+            if ($LASTEXITCODE -ne 0) {
+              throw "dotnet pack failed for '$proj' with exit code $LASTEXITCODE."
+            }
+          }
+
+          $nupkgs = @(Get-ChildItem -Path $outputDir -Filter "*.nupkg" -File | Sort-Object Name)
+          if ($nupkgs.Count -ne 9) {
+            throw "Expected exactly 9 native .nupkg files, found $($nupkgs.Count): $($nupkgs.Name -join ', ')"
+          }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+          $ridExpectations = @{
+            'win-x64'          = 'runtimes/win-x64/native/yara_x_capi.dll'
+            'win-arm64'        = 'runtimes/win-arm64/native/yara_x_capi.dll'
+            'linux-x64'        = 'runtimes/linux-x64/native/libyara_x_capi.so'
+            'linux-arm64'      = 'runtimes/linux-arm64/native/libyara_x_capi.so'
+            'linux-musl-x64'   = 'runtimes/linux-musl-x64/native/libyara_x_capi.so'
+            'linux-musl-arm64' = 'runtimes/linux-musl-arm64/native/libyara_x_capi.so'
+            'osx-arm64'        = 'runtimes/osx-arm64/native/libyara_x_capi.dylib'
+            'osx-x64'          = 'runtimes/osx-x64/native/libyara_x_capi.dylib'
+          }
+
+          $pkgSummary = New-Object System.Collections.Generic.List[string]
+          $pkgSummary.Add("")
+          $pkgSummary.Add("## Packed Native NuGet Packages")
+          $pkgSummary.Add("")
+          $pkgSummary.Add("| Package | Size (bytes) |")
+          $pkgSummary.Add("| --- | ---: |")
+
+          foreach ($rid in $ridExpectations.Keys | Sort-Object) {
+            $pkgPath = Join-Path $outputDir "AdaskoTheBeAsT.YaraX.Native.$rid.$($env:PACKAGE_VERSION).nupkg"
+            if (-not (Test-Path -LiteralPath $pkgPath)) {
+              throw "Missing expected package '$pkgPath'."
+            }
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($pkgPath)
+            try {
+              $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+              $expectedBinary = $ridExpectations[$rid]
+              if ($entries -notcontains $expectedBinary) {
+                throw "Package '$pkgPath' is missing '$expectedBinary'."
+              }
+              if ($entries -notcontains 'THIRD-PARTY-NOTICES.txt') {
+                throw "Package '$pkgPath' is missing 'THIRD-PARTY-NOTICES.txt'."
+              }
+              if ($entries -notcontains 'README.md') {
+                throw "Package '$pkgPath' is missing 'README.md'."
+              }
+              $badEntries = @($entries | Where-Object { $_ -like 'lib/*' -or $_ -like 'contentFiles/*' })
+              if ($badEntries.Count -gt 0) {
+                throw "Package '$pkgPath' contains unexpected entries: $($badEntries -join ', ')"
+              }
+            }
+            finally {
+              $zip.Dispose()
+            }
+            $pkgSummary.Add("| ``$(Split-Path -Leaf $pkgPath)`` | $((Get-Item -LiteralPath $pkgPath).Length) |")
+          }
+
+          $metaPath = Join-Path $outputDir "AdaskoTheBeAsT.YaraX.Native.$($env:PACKAGE_VERSION).nupkg"
+          if (-not (Test-Path -LiteralPath $metaPath)) {
+            throw "Missing expected meta-package '$metaPath'."
+          }
+          $metaZip = [System.IO.Compression.ZipFile]::OpenRead($metaPath)
+          try {
+            $nuspecEntry = $metaZip.Entries | Where-Object { $_.FullName -eq 'AdaskoTheBeAsT.YaraX.Native.nuspec' } | Select-Object -First 1
+            if ($null -eq $nuspecEntry) {
+              throw "Missing AdaskoTheBeAsT.YaraX.Native.nuspec inside '$metaPath'."
+            }
+            $reader = New-Object System.IO.StreamReader($nuspecEntry.Open())
+            try {
+              $nuspecContent = $reader.ReadToEnd()
+            }
+            finally {
+              $reader.Dispose()
+            }
+            foreach ($rid in $ridExpectations.Keys | Sort-Object) {
+              $expectedDep = "id=`"AdaskoTheBeAsT.YaraX.Native.$rid`" version=`"$($env:PACKAGE_VERSION)`""
+              if ($nuspecContent -notlike "*$expectedDep*") {
+                throw "Meta-package nuspec is missing dependency '$expectedDep'."
+              }
+            }
+          }
+          finally {
+            $metaZip.Dispose()
+          }
+          $pkgSummary.Add("| ``$(Split-Path -Leaf $metaPath)`` | $((Get-Item -LiteralPath $metaPath).Length) |")
+          $pkgSummary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload native NuGet packages artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget-native-packages
+          path: artifacts/nuget-native
+          if-no-files-found: error
+
+  publish:
+    name: Publish Native Packages to NuGet.org
+    needs: [resolve-version, pack-and-verify]
+    if: inputs.publish_to_nuget == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Publish native NuGet packages
+        uses: AdaskoTheBeAsT/github-actions/.github/actions/dotnet/publish-nuget-packages@v2
+        with:
+          artifact_name: nuget-native-packages
+          package_output_directory: artifacts/nuget-native
+          nuget_user: ${{ secrets.NUGET_USER }}
+
+  update-interop-version:
+    name: Open PR Updating Interop Native Package Version
+    needs: [resolve-version, publish]
+    if: inputs.publish_to_nuget == true && inputs.create_interop_update_pr == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout AdaskoTheBeAsT.YaraX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Wait for NuGet.org flatcontainer indexing (up to 10 minutes)
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ needs.resolve-version.outputs.package_version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packageIds = @(
+            'AdaskoTheBeAsT.YaraX.Native',
+            'AdaskoTheBeAsT.YaraX.Native.win-x64',
+            'AdaskoTheBeAsT.YaraX.Native.win-arm64',
+            'AdaskoTheBeAsT.YaraX.Native.linux-x64',
+            'AdaskoTheBeAsT.YaraX.Native.linux-arm64',
+            'AdaskoTheBeAsT.YaraX.Native.linux-musl-x64',
+            'AdaskoTheBeAsT.YaraX.Native.linux-musl-arm64',
+            'AdaskoTheBeAsT.YaraX.Native.osx-arm64',
+            'AdaskoTheBeAsT.YaraX.Native.osx-x64'
+          )
+
+          $maxAttempts = 30
+          $indexed = $false
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            $missing = New-Object System.Collections.Generic.List[string]
+            foreach ($id in $packageIds) {
+              $uri = "https://api.nuget.org/v3-flatcontainer/$($id.ToLowerInvariant())/index.json"
+              try {
+                $resp = Invoke-RestMethod -Uri $uri -TimeoutSec 15
+                $versions = @($resp.versions)
+                if ($versions -notcontains $env:PACKAGE_VERSION) {
+                  $missing.Add($id) | Out-Null
+                }
+              }
+              catch {
+                $missing.Add($id) | Out-Null
+              }
+            }
+
+            if ($missing.Count -eq 0) {
+              Write-Host "All 9 native packages at version $($env:PACKAGE_VERSION) are indexed on NuGet.org."
+              $indexed = $true
+              break
+            }
+
+            Write-Host "Attempt $attempt/${maxAttempts}: waiting for $($missing.Count) package(s) to finish indexing ($($missing -join ', '))..."
+            if ($attempt -lt $maxAttempts) {
+              Start-Sleep -Seconds 20
+            }
+          }
+
+          if (-not $indexed) {
+            Write-Warning "NuGet.org flatcontainer indexing did not complete within 10 minutes; proceeding to open the PR anyway (re-run CI on the PR once indexing completes)."
+          }
+
+      - name: Update <YaraXNativePackageVersion> in Interop.csproj
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ needs.resolve-version.outputs.package_version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "./scripts/update-native-package-version.ps1" -Version $env:PACKAGE_VERSION
+
+      - name: Commit and open pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_VERSION: ${{ needs.resolve-version.outputs.package_version }}
+          YARAX_VERSION: ${{ needs.resolve-version.outputs.yarax_version }}
+          BASE_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          if git diff --quiet -- src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/Native/Directory.Build.props; then
+            echo "Interop.csproj and src/Native/Directory.Build.props are already pinned to ${PACKAGE_VERSION}."
+            echo "Interop native package version is already pinned to \`${PACKAGE_VERSION}\`; no PR needed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          branch="chore/yarax-native-${PACKAGE_VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$branch"
+          git add src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/Native/Directory.Build.props
+          git commit -m "chore(native): bump AdaskoTheBeAsT.YaraX.Native to ${PACKAGE_VERSION} (${YARAX_VERSION})"
+          git push --force-with-lease origin "$branch"
+
+          title="chore(native): pin AdaskoTheBeAsT.YaraX.Native to ${PACKAGE_VERSION}"
+          body="$(cat <<PRBODY
+          Updates \`<YaraXNativePackageVersion>\` in \`src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj\` and \`<YaraXNativeVersion>\` in \`src/Native/Directory.Build.props\` to **\`${PACKAGE_VERSION}\`** (built from upstream \`VirusTotal/yara-x\` tag \`${YARAX_VERSION}\`).
+
+          - Published all 9 native packages (\`AdaskoTheBeAsT.YaraX.Native\` + 8 per-RID packages) via workflow run [${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}).
+          - Note: pull requests created with \`GITHUB_TOKEN\` do not automatically trigger \`ci.yml\`; close and reopen the PR (or push an update) to trigger CI verification before merging.
+          PRBODY
+          )"
+
+          existing_pr="$(gh pr list --head "$branch" --base "$BASE_BRANCH" --state open --json url --jq '.[0].url')"
+          if [ -n "$existing_pr" ]; then
+            gh pr edit "$existing_pr" --title "$title" --body "$body"
+            pr_url="$existing_pr"
+          else
+            pr_url="$(gh pr create --base "$BASE_BRANCH" --head "$branch" --title "$title" --body "$body")"
+          fi
+
+          echo "Pull request ready: ${pr_url}"
+          echo "Opened Interop native version sync PR: ${pr_url}" >> "$GITHUB_STEP_SUMMARY"

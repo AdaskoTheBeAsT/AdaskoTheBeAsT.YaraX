@@ -14,8 +14,12 @@ internal sealed class YaraXNativeApi
     [SuppressMessage(
         "Design",
         "MA0051:Method is too long",
-        Justification = "Constructor resolves all 54 native C API function pointers from the loaded library.")]
-    public YaraXNativeApi(
+        Justification = "Constructor resolves all 55 native C API function pointers from the loaded library.")]
+    [SuppressMessage(
+        "Security",
+        "S6640:Make sure that using \"unsafe\" is safe here",
+        Justification = "Resolves the Cdecl scan function from the process-pinned native library.")]
+    public unsafe YaraXNativeApi(
         UnmanagedLibrary library,
         string loadedPath)
     {
@@ -89,7 +93,9 @@ internal sealed class YaraXNativeApi
         ScannerFastScan = library.GetRequiredUnmanagedFunction<YrxScannerFastScanDelegate>("yrx_scanner_fast_scan");
         ScannerMaxMatchesPerPattern = library.GetRequiredUnmanagedFunction<YrxScannerMaxMatchesPerPatternDelegate>(
             "yrx_scanner_max_matches_per_pattern");
-        ScannerScan = library.GetRequiredUnmanagedFunction<YrxScannerScanDelegate>("yrx_scanner_scan");
+        ScannerScan =
+            (delegate* unmanaged[Cdecl]<nint, nint, nuint, YaraXResultCode>)library.GetRequiredExport(
+                "yrx_scanner_scan");
         ScannerScanFile = library.GetRequiredUnmanagedFunction<YrxScannerScanFileDelegate>("yrx_scanner_scan_file");
         ScannerScanBlock = library.GetRequiredUnmanagedFunction<YrxScannerScanBlockDelegate>("yrx_scanner_scan_block");
         ScannerFinish = library.GetRequiredUnmanagedFunction<YrxScannerFinishDelegate>("yrx_scanner_finish");
@@ -320,12 +326,6 @@ internal sealed class YaraXNativeApi
         nuint maxMatches);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    internal delegate YaraXResultCode YrxScannerScanDelegate(
-        nint scanner,
-        nint data,
-        nuint length);
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate YaraXResultCode YrxScannerScanFileDelegate(
         nint scanner,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
@@ -489,7 +489,11 @@ internal sealed class YaraXNativeApi
 
     public YrxScannerMaxMatchesPerPatternDelegate ScannerMaxMatchesPerPattern { get; }
 
-    public YrxScannerScanDelegate ScannerScan { get; }
+    [SuppressMessage(
+        "Security",
+        "S6640:Make sure that using \"unsafe\" is safe here",
+        Justification = "References the Cdecl scan function in the process-pinned native library.")]
+    public unsafe delegate* unmanaged[Cdecl]<nint, nint, nuint, YaraXResultCode> ScannerScan { get; }
 
     public YrxScannerScanFileDelegate ScannerScanFile { get; }
 

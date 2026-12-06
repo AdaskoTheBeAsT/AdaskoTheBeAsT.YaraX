@@ -139,16 +139,17 @@ public sealed class YaraXScannerService : IYaraXScannerService
                 throw new FileNotFoundException($"File to scan '{fullPath}' was not found.", fullPath);
             }
 
-            knownLength = info.Length;
-            if (info.Length > config.MaxFileBytes)
+            var fileLength = info.Length;
+            knownLength = fileLength;
+            if (fileLength > config.MaxFileBytes)
             {
-                throw new YaraXPayloadTooLargeException(config.MaxFileBytes, info.Length);
+                throw new YaraXPayloadTooLargeException(config.MaxFileBytes, fileLength);
             }
 
             var result = await _dispatcher.ExecuteValueAsync(
                     (
                         session,
-                        token) => session.ScanFile(fullPath, options, token),
+                        token) => session.ScanValidatedFile(fullPath, options, token),
                     TimeSpan.FromSeconds(config.DefaultExecutionTimeoutSeconds),
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -163,11 +164,14 @@ public sealed class YaraXScannerService : IYaraXScannerService
         }
         catch (Exception ex)
         {
+            var failedLength = ex is YaraXPayloadTooLargeException tooLarge
+                ? tooLarge.ActualBytes
+                : knownLength;
             YaraXTelemetry.RecordScanFailure(
                 activity,
                 ex,
                 Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds,
-                knownLength);
+                failedLength);
             throw;
         }
     }
@@ -301,12 +305,13 @@ public sealed class YaraXScannerService : IYaraXScannerService
         }
     }
 
-    private static async Task<(ReadOnlyMemory<byte> InMemoryData, string? TempFilePath)> ReadStreamPayloadAsync(
-        Stream source,
-        long? expectedLength,
-        YaraXConfiguration config,
-        YaraXSpoolAdmissionGate spoolGate,
-        CancellationToken cancellationToken)
+    private static async Task<(ReadOnlyMemory<byte> InMemoryData, string? TempFilePath, long FileLength)>
+        ReadStreamPayloadAsync(
+            Stream source,
+            long? expectedLength,
+            YaraXConfiguration config,
+            YaraXSpoolAdmissionGate spoolGate,
+            CancellationToken cancellationToken)
     {
         var inMemoryLimit = (int)Math.Min(config.MaxInMemoryScanBytes, config.MaxFileBytes);
 
@@ -321,7 +326,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
                     spoolGate,
                     cancellationToken)
                 .ConfigureAwait(false);
-            return (ReadOnlyMemory<byte>.Empty, directPath);
+            return (ReadOnlyMemory<byte>.Empty, directPath, expectedLength.Value);
         }
 
         var initialCapacity = expectedLength.HasValue
@@ -389,14 +394,15 @@ public sealed class YaraXScannerService : IYaraXScannerService
         }
     }
 
-    private static async Task<(ReadOnlyMemory<byte> InMemoryData, string? TempFilePath)> ReadIntoMemoryOrSpoolAsync(
-        Stream source,
-        MemoryStream memory,
-        int inMemoryLimit,
-        long? expectedLength,
-        YaraXConfiguration config,
-        YaraXSpoolAdmissionGate spoolGate,
-        CancellationToken cancellationToken)
+    private static async Task<(ReadOnlyMemory<byte> InMemoryData, string? TempFilePath, long FileLength)>
+        ReadIntoMemoryOrSpoolAsync(
+            Stream source,
+            MemoryStream memory,
+            int inMemoryLimit,
+            long? expectedLength,
+            YaraXConfiguration config,
+            YaraXSpoolAdmissionGate spoolGate,
+            CancellationToken cancellationToken)
     {
         string? tempFilePath = null;
         FileStream? tempFile = null;
@@ -436,10 +442,10 @@ public sealed class YaraXScannerService : IYaraXScannerService
                 await tempFile.FlushAsync(cancellationToken).ConfigureAwait(false);
                 await tempFile.DisposeAsync().ConfigureAwait(false);
                 tempFile = null;
-                return (ReadOnlyMemory<byte>.Empty, tempFilePath);
+                return (ReadOnlyMemory<byte>.Empty, tempFilePath, totalRead);
             }
 
-            return (ExtractMemoryBuffer(memory), null);
+            return (ExtractMemoryBuffer(memory), null, 0);
         }
         catch
         {
@@ -622,7 +628,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
     }
 
     private ValueTask<YaraXScanResult> ExecuteScannedPayloadAsync(
-        (ReadOnlyMemory<byte> InMemoryData, string? TempFilePath) payload,
+        (ReadOnlyMemory<byte> InMemoryData, string? TempFilePath, long FileLength) payload,
         YaraXConfiguration config,
         YaraXScanOptions? options,
         CancellationToken cancellationToken)
@@ -633,7 +639,7 @@ public sealed class YaraXScannerService : IYaraXScannerService
             return _dispatcher.ExecuteValueAsync(
                 (
                     session,
-                    token) => session.ScanFile(payload.TempFilePath, options, token),
+                    token) => session.ScanSpoolFile(payload.TempFilePath, payload.FileLength, options, token),
                 timeout,
                 cancellationToken);
         }

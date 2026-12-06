@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using AdaskoTheBeAsT.Interop.Unmanaged;
 using AdaskoTheBeAsT.YaraX.Contracts;
 
@@ -14,8 +16,8 @@ internal static class YaraXCallbackMarshal
         nint rulePtr,
         YaraXScanOptions options)
     {
-        var identifier = ReadRuleIdentifier(api, rulePtr);
-        var @namespace = ReadRuleNamespace(api, rulePtr);
+        var identifier = Encoding.UTF8.GetString(ReadRuleIdentifierUtf8(api, rulePtr));
+        var @namespace = Encoding.UTF8.GetString(ReadRuleNamespaceUtf8(api, rulePtr));
         var tags = options.IncludeTags ? ReadRuleTags(api, rulePtr) : [];
         var metadata = options.IncludeMetadata ? ReadRuleMetadata(api, rulePtr) : [];
         var patterns = options.IncludePatterns ? ReadRulePatternsWithMatches(api, rulePtr) : [];
@@ -34,8 +36,8 @@ internal static class YaraXCallbackMarshal
         YaraXNativeApi api,
         nint rulePtr)
     {
-        var identifier = ReadRuleIdentifier(api, rulePtr);
-        var @namespace = ReadRuleNamespace(api, rulePtr);
+        var identifier = Encoding.UTF8.GetString(ReadRuleIdentifierUtf8(api, rulePtr));
+        var @namespace = Encoding.UTF8.GetString(ReadRuleNamespaceUtf8(api, rulePtr));
         var tags = ReadRuleTags(api, rulePtr);
         var metadata = ReadRuleMetadata(api, rulePtr);
         var patterns = ReadRulePatternIdentifiers(api, rulePtr);
@@ -302,23 +304,32 @@ internal static class YaraXCallbackMarshal
         return (T)(handle.Target ?? throw new InvalidOperationException("Callback state handle target was null."));
     }
 
-    private static string ReadRuleIdentifier(
+    internal static ReadOnlySpan<byte> ReadRuleIdentifierUtf8(
         YaraXNativeApi api,
         nint rulePtr)
     {
         var result = api.RuleIdentifier(rulePtr, out var ptr, out var length);
         api.ThrowIfFailed(result, "yrx_rule_identifier");
-        return YaraXNativeApi.ReadUtf8Slice(ptr, length);
+        return ReadBorrowedUtf8(ptr, length);
     }
 
-    private static string ReadRuleNamespace(
+    internal static ReadOnlySpan<byte> ReadRuleNamespaceUtf8(
         YaraXNativeApi api,
         nint rulePtr)
     {
         var result = api.RuleNamespace(rulePtr, out var ptr, out var length);
         api.ThrowIfFailed(result, "yrx_rule_namespace");
-        return YaraXNativeApi.ReadUtf8Slice(ptr, length);
+        return ReadBorrowedUtf8(ptr, length);
     }
+
+    [SuppressMessage(
+        "Security",
+        "S6640:Make sure that using \"unsafe\" is safe here",
+        Justification = "Reads a length-bounded slice while the native matched rule is valid.")]
+    private static unsafe ReadOnlySpan<byte> ReadBorrowedUtf8(
+        nint ptr,
+        nuint length) =>
+        ptr == nint.Zero ? [] : new ReadOnlySpan<byte>((void*)ptr, checked((int)length));
 
     private static string ReadPatternIdentifier(
         YaraXNativeApi api,

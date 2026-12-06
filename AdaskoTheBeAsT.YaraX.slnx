@@ -7,6 +7,7 @@
     <File Path=".github/CODEOWNERS" />
   </Folder>
   <Folder Name="/.github/workflows/">
+    <File Path=".github/workflows/build-native.yml" />
     <File Path=".github/workflows/ci.yml" />
   </Folder>
   <Folder Name="/.props/">
@@ -27,8 +28,12 @@
     <File Path="stylecop.json" />
     <File Path="THIRD-PARTY-NOTICES.txt" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/AdaskoTheBeAsT.YaraX.Benchmarks/AdaskoTheBeAsT.YaraX.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/AdaskoTheBeAsT.YaraX.Contracts/AdaskoTheBeAsT.YaraX.Contracts.csproj" />
+    <Project Path="src/AdaskoTheBeAsT.YaraX.Interop.Core/AdaskoTheBeAsT.YaraX.Interop.Core.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.Storage.Abstractions/AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.Storage.FileSystem/AdaskoTheBeAsT.YaraX.Storage.FileSystem.csproj" />
@@ -41,6 +46,18 @@
     <Project Path="src/AdaskoTheBeAsT.YaraX.Client.Http/AdaskoTheBeAsT.YaraX.Client.Http.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.Client.Grpc/AdaskoTheBeAsT.YaraX.Client.Grpc.csproj" />
     <Project Path="src/AdaskoTheBeAsT.YaraX.RuleSync/AdaskoTheBeAsT.YaraX.RuleSync.csproj" />
+  </Folder>
+  <Folder Name="/src/native/">
+    <File Path="src/Native/Directory.Build.props" />
+    <Project Path="src/Native/AdaskoTheBeAsT.YaraX.Native/AdaskoTheBeAsT.YaraX.Native.csproj" />
+    <Project Path="src/Native/AdaskoTheBeAsT.YaraX.Native.win-x64/AdaskoTheBeAsT.YaraX.Native.win-x64.csproj" />
+    <Project Path="src/Native/AdaskoTheBeAsT.YaraX.Native.win-arm64/AdaskoTheBeAsT.YaraX.Native.win-arm64.csproj" />
+    <Project Path="src/Native/AdaskoTheBeAsT.YaraX.Native.linux-x64/AdaskoTheBeAsT.YaraX.Native.linux-x64.csproj" />
+    <Project Path="src/Native/AdaskoTheBeAsT.YaraX.Native.linux-arm64/AdaskoTheBeAsT.YaraX.Native.linux-arm64.csproj" />
+    <Project Path="src/Native/AdaskoTheBeAsT.YaraX.Native.linux-musl-x64/AdaskoTheBeAsT.YaraX.Native.linux-musl-x64.csproj" />
+    <Project Path="src/Native/AdaskoTheBeAsT.YaraX.Native.linux-musl-arm64/AdaskoTheBeAsT.YaraX.Native.linux-musl-arm64.csproj" />
+    <Project Path="src/Native/AdaskoTheBeAsT.YaraX.Native.osx-arm64/AdaskoTheBeAsT.YaraX.Native.osx-arm64.csproj" />
+    <Project Path="src/Native/AdaskoTheBeAsT.YaraX.Native.osx-x64/AdaskoTheBeAsT.YaraX.Native.osx-x64.csproj" />
   </Folder>
   <Folder Name="/test/" />
   <Folder Name="/test/.props/">

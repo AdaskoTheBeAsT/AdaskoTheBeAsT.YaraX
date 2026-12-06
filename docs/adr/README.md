@@ -14,6 +14,8 @@ This directory records architectural decisions for **AdaskoTheBeAsT.YaraX** — 
 | [0006](0006-resilient-typed-http-client-and-observability.md) | Stream-safe resilient HTTP client and zero-dependency core telemetry | Accepted | Client SDK & Telemetry |
 | [0007](0007-reference-payload-stores-local-mount-and-grpc-transport.md) | Reference-based payload stores, read-only local mount fast path, and gRPC transport | Accepted | Transport, Storage & gRPC |
 | [0008](0008-async-multicloud-worker-and-verdict-callbacks.md) | Async multi-cloud scanning worker (Azure, AWS, GCP) and verdict delivery | Accepted | Worker, Cloud Stores & Callbacks |
+| [0009](0009-split-interop-core-and-per-rid-native-packages.md) | Split Interop.Core and per-RID native NuGet packages (amends 0001) | Accepted | Packaging & Licensing |
+| [0010](0010-multi-platform-native-build-pipeline-and-yarax-versioning.md) | Multi-platform native build pipeline and upstream YARA-X versioning (amends 0002) | Accepted | Native CI & Versioning |
 
 ## Architecture Overview
 

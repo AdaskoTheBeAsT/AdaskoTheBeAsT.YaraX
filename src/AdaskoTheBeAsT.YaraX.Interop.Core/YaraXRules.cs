@@ -244,10 +244,17 @@ public sealed class YaraXRules : IDisposable
         File.WriteAllBytes(fullPath, Serialize());
     }
 
-    public YaraXScanner CreateScanner()
+    public YaraXScanner CreateScanner() => CreateScanner(useNativeExecutionGuard: true);
+
+    /// <summary>Creates a reusable scanner with configurable native scan protection.</summary>
+    /// <param name="useNativeExecutionGuard">
+    /// Preserve Windows floating-point control settings and suppress OS error dialogs during scans.
+    /// Set to <see langword="false"/> to skip the per-scan guard for a trusted native library.
+    /// </param>
+    public YaraXScanner CreateScanner(bool useNativeExecutionGuard)
     {
         ThrowIfDisposed();
-        return new YaraXScanner(_api, _handle);
+        return new YaraXScanner(_api, _handle, useNativeExecutionGuard);
     }
 
     public YaraXBlockScanner CreateBlockScanner()

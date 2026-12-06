@@ -15,14 +15,15 @@ WORKDIR /src
 # Cache restore separately from source and native binary.
 COPY Directory.Build.props Directory.Build.targets DeterministicBuild.targets stylecop.json SecurityCodeScan.config.yml .editorconfig global.json ./
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/AdaskoTheBeAsT.YaraX.Contracts.csproj src/AdaskoTheBeAsT.YaraX.Contracts/
-COPY src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Interop.Core/AdaskoTheBeAsT.YaraX.Interop.Core.csproj src/AdaskoTheBeAsT.YaraX.Interop.Core/
+COPY src/Native/ src/Native/
 COPY src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj src/AdaskoTheBeAsT.YaraX.WebApi/
 
 RUN dotnet restore src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj -r linux-x64
 
 COPY lib/linux-x64/libyara_x_capi.so lib/linux-x64/libyara_x_capi.so
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/ src/AdaskoTheBeAsT.YaraX.Contracts/
-COPY src/AdaskoTheBeAsT.YaraX.Interop/ src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Interop.Core/ src/AdaskoTheBeAsT.YaraX.Interop.Core/
 COPY src/AdaskoTheBeAsT.YaraX.WebApi/ src/AdaskoTheBeAsT.YaraX.WebApi/
 
 RUN dotnet publish src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj \
@@ -66,14 +67,15 @@ WORKDIR /src
 
 COPY Directory.Build.props Directory.Build.targets DeterministicBuild.targets stylecop.json SecurityCodeScan.config.yml .editorconfig global.json ./
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/AdaskoTheBeAsT.YaraX.Contracts.csproj src/AdaskoTheBeAsT.YaraX.Contracts/
-COPY src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Interop.Core/AdaskoTheBeAsT.YaraX.Interop.Core.csproj src/AdaskoTheBeAsT.YaraX.Interop.Core/
+COPY src/Native/ src/Native/
 COPY src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj src/AdaskoTheBeAsT.YaraX.WebApi/
 
 RUN dotnet restore src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj -r linux-x64
 
 COPY lib/linux-x64/libyara_x_capi.so lib/linux-x64/libyara_x_capi.so
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/ src/AdaskoTheBeAsT.YaraX.Contracts/
-COPY src/AdaskoTheBeAsT.YaraX.Interop/ src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Interop.Core/ src/AdaskoTheBeAsT.YaraX.Interop.Core/
 COPY src/AdaskoTheBeAsT.YaraX.WebApi/ src/AdaskoTheBeAsT.YaraX.WebApi/
 
 RUN dotnet publish src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj \
@@ -114,14 +116,15 @@ WORKDIR /src
 
 COPY Directory.Build.props Directory.Build.targets DeterministicBuild.targets stylecop.json SecurityCodeScan.config.yml .editorconfig global.json ./
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/AdaskoTheBeAsT.YaraX.Contracts.csproj src/AdaskoTheBeAsT.YaraX.Contracts/
-COPY src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Interop.Core/AdaskoTheBeAsT.YaraX.Interop.Core.csproj src/AdaskoTheBeAsT.YaraX.Interop.Core/
+COPY src/Native/ src/Native/
 COPY src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj src/AdaskoTheBeAsT.YaraX.WebApi/
 
 RUN dotnet restore src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj -r linux-musl-x64
 
 COPY lib/linux-musl-x64/libyara_x_capi.so lib/linux-musl-x64/libyara_x_capi.so
 COPY src/AdaskoTheBeAsT.YaraX.Contracts/ src/AdaskoTheBeAsT.YaraX.Contracts/
-COPY src/AdaskoTheBeAsT.YaraX.Interop/ src/AdaskoTheBeAsT.YaraX.Interop/
+COPY src/AdaskoTheBeAsT.YaraX.Interop.Core/ src/AdaskoTheBeAsT.YaraX.Interop.Core/
 COPY src/AdaskoTheBeAsT.YaraX.WebApi/ src/AdaskoTheBeAsT.YaraX.WebApi/
 
 RUN dotnet publish src/AdaskoTheBeAsT.YaraX.WebApi/AdaskoTheBeAsT.YaraX.WebApi.csproj \
