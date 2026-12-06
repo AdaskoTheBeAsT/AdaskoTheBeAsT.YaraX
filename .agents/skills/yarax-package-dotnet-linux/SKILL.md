@@ -56,7 +56,7 @@ Separate managed MIT code (`src/AdaskoTheBeAsT.YaraX.Interop.Core`) from per-RID
 - In each per-RID `Native.<rid>.csproj`, use a **single `<None>` item** (see [references/msbuild-templates.md](references/msbuild-templates.md)) with:
   - Absolute-rooted path via `$(MSBuildThisFileDirectory)..\..\..\lib\<dir>\<file>` so `Condition="Exists(...)"` evaluates reliably in every context.
   - `Link="runtimes\$(_YaraXNativeRid)\native\$(_YaraXNativeFileName)"`, `CopyToOutputDirectory="PreserveNewest"`, and `CopyToPublishDirectory="PreserveNewest"` so `ProjectReference` consumers (WebApi, Worker, RuleSync, test projects) receive the native binaries on both build and publish.
-  - `Pack="true"`, `PackagePath="runtimes\$(_YaraXNativeRid)\native\"` (directory with trailing slash), and `Visible="false"`.
+  - `Pack="true"`, `PackagePath="runtimes/$(_YaraXNativeRid)/native"` (forward slashes, no trailing backslash — a trailing `\` makes Linux `dotnet pack` emit `runtimes/<rid>/native//<file>`), and `Visible="false"`.
 - In `Directory.Build.targets`, add `_ExcludeYaraXMetaPackageStubAssemblies` and `_ExcludeYaraXMetaPackageStubAssembliesOnPublish` so the empty stub DLLs from `Native*` / `Interop.MetaPackage` `ProjectReference`s never leak into build or publish outputs.
 
 **Critical NuGet Pack Gotcha:**

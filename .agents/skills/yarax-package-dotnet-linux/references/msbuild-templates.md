@@ -32,7 +32,7 @@ Use a single `<None>` item per RID (never duplicate `<Content Pack="false">` + `
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest"
           Pack="true"
-          PackagePath="runtimes\$(_YaraXNativeRid)\native\"
+          PackagePath="runtimes/$(_YaraXNativeRid)/native"
           Visible="false" />
   </ItemGroup>
 

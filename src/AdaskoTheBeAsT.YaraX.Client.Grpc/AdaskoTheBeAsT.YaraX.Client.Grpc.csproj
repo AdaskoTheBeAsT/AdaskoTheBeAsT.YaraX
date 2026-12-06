@@ -36,7 +36,7 @@
   <ItemGroup>
     <Protobuf Include="..\Shared\Protos\yarax_scanner.proto" Link="Protos\yarax_scanner.proto" GrpcServices="Client" />
     <Compile Include="..\Shared\Grpc\YaraXGrpcContractMapper.cs" Link="Grpc\YaraXGrpcContractMapper.cs" />
-    <None Include="..\Shared\Protos\yarax_scanner.proto" Pack="true" PackagePath="protos\" Visible="false" />
+    <None Include="..\Shared\Protos\yarax_scanner.proto" Pack="true" PackagePath="protos" Visible="false" />
   </ItemGroup>
 
 </Project>
