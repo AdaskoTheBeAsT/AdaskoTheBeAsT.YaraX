@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Interop;
-using AdaskoTheBeAsT.YaraX.Storage.Abstractions;
 using AdaskoTheBeAsT.YaraX.WebApi.Security;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
@@ -85,8 +84,7 @@ internal sealed class YaraXExceptionHandler(
 
     private static (int StatusCode, string Title, string Detail, int? RetryAfterSeconds)? MapException(
         Exception exception) =>
-        MapStorageException(exception)
-        ?? exception switch
+        exception switch
         {
             ArgumentOutOfRangeException => (
                 StatusCodes.Status400BadRequest,
@@ -137,33 +135,6 @@ internal sealed class YaraXExceptionHandler(
                 StatusCodes.Status400BadRequest,
                 "Invalid YARA request.",
                 "The request contained invalid YARA scan options or syntax.",
-                null),
-            _ => null,
-        };
-
-    private static (int StatusCode, string Title, string Detail, int? RetryAfterSeconds)? MapStorageException(
-        Exception exception) =>
-        exception switch
-        {
-            YaraXStoreNotFoundException => (
-                StatusCodes.Status400BadRequest,
-                "Unknown payload store.",
-                "The requested payload store is not configured.",
-                null),
-            YaraXInvalidObjectKeyException => (
-                StatusCodes.Status400BadRequest,
-                "Invalid payload object key.",
-                "The payload object key is invalid or outside the configured store boundary.",
-                null),
-            YaraXPayloadNotFoundException => (
-                StatusCodes.Status404NotFound,
-                "Payload object not found.",
-                "The requested payload object was not found.",
-                null),
-            YaraXPayloadVersionMismatchException => (
-                StatusCodes.Status409Conflict,
-                "Payload version mismatch.",
-                "The payload object version did not match the expected version.",
                 null),
             _ => null,
         };

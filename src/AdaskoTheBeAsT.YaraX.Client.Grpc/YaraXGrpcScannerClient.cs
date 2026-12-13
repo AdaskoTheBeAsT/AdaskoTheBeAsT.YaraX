@@ -349,6 +349,8 @@ public sealed class YaraXGrpcScannerClient
         var options = CurrentOptions;
         var maxAttempts = Math.Max(1, options.MaxUnaryRetryAttempts);
 
+        var hasRefreshedToken = false;
+
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             var callOptions = await BuildCallOptionsAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
@@ -357,11 +359,23 @@ public sealed class YaraXGrpcScannerClient
                 return await callFactory.Invoke(callOptions).ConfigureAwait(false);
             }
             catch (RpcException ex) when (ex.StatusCode == StatusCode.Unauthenticated
-                                          && _tokenProvider is not null)
+                                          && _tokenProvider is not null
+                                          && !hasRefreshedToken)
             {
+                hasRefreshedToken = true;
                 var refreshedOptions = await BuildCallOptionsAsync(forceRefresh: true, cancellationToken)
                     .ConfigureAwait(false);
-                return await callFactory.Invoke(refreshedOptions).ConfigureAwait(false);
+                try
+                {
+                    return await callFactory.Invoke(refreshedOptions).ConfigureAwait(false);
+                }
+                catch (RpcException retryEx) when (retryEx.StatusCode == StatusCode.Unavailable
+                                                   && attempt < maxAttempts
+                                                   && !cancellationToken.IsCancellationRequested)
+                {
+                    var delay = ComputeBackoff(options.InitialRetryBackoff, attempt);
+                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (RpcException ex) when (ex.StatusCode == StatusCode.Unavailable
                                           && attempt < maxAttempts

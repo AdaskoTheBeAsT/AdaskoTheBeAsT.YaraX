@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     Updates the pinned AdaskoTheBeAsT.YaraX.Native NuGet package version in
-    src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj
+    src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj and
+    src/AdaskoTheBeAsT.YaraX.RuleSync/AdaskoTheBeAsT.YaraX.RuleSync.csproj
     (and optionally src/Native/Directory.Build.props).
 
 .DESCRIPTION
@@ -266,10 +267,15 @@ $resolvedRepoRoot = if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
     (Resolve-Path -LiteralPath $RepoRoot).Path
 }
 $interopCsproj = Join-Path $resolvedRepoRoot 'src\AdaskoTheBeAsT.YaraX.Interop\AdaskoTheBeAsT.YaraX.Interop.csproj'
+$ruleSyncCsproj = Join-Path $resolvedRepoRoot 'src\AdaskoTheBeAsT.YaraX.RuleSync\AdaskoTheBeAsT.YaraX.RuleSync.csproj'
 $nativeProps = Join-Path $resolvedRepoRoot 'src\Native\Directory.Build.props'
 
 $changed = $false
 if (Update-XmlPropertyInFile -FilePath $interopCsproj -PropertyName 'YaraXNativePackageVersion' -NewValue $resolvedVersion -IsCheckOnly $CheckOnly.IsPresent -Cmdlet $PSCmdlet) {
+    $changed = $true
+}
+
+if (Update-XmlPropertyInFile -FilePath $ruleSyncCsproj -PropertyName 'YaraXNativePackageVersion' -NewValue $resolvedVersion -IsCheckOnly $CheckOnly.IsPresent -Cmdlet $PSCmdlet) {
     $changed = $true
 }
 

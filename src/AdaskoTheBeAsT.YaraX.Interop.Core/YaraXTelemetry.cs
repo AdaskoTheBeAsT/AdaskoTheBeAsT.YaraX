@@ -20,6 +20,7 @@ public static class YaraXTelemetry
 
     private const string OutcomeTag = "outcome";
     private const string ScanBytesTag = "yarax.scan.bytes";
+    private const string ErrorOutcome = "error";
 
     private static readonly string InstrumentVersion =
         typeof(YaraXTelemetry).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
@@ -203,11 +204,8 @@ public static class YaraXTelemetry
         string sinkName,
         bool succeeded)
     {
-        var publishOutcome = succeeded ? "success" : "error";
-        if (activity is not null)
-        {
-            activity.SetStatus(succeeded ? ActivityStatusCode.Ok : ActivityStatusCode.Error, publishOutcome);
-        }
+        var publishOutcome = succeeded ? "success" : ErrorOutcome;
+        activity?.SetStatus(succeeded ? ActivityStatusCode.Ok : ActivityStatusCode.Error, publishOutcome);
 
         VerdictsPublishedTotal.Add(
             1,
@@ -284,7 +282,7 @@ public static class YaraXTelemetry
             YaraXStagingBusyException => ("busy", false),
             YaraXException { ResultCode: Contracts.YaraXResultCode.ScanTimeout } => ("timeout", true),
             TimeoutException => ("timeout", true),
-            _ => ("error", false),
+            _ => (ErrorOutcome, false),
         };
 
         if (activity is not null)
@@ -309,7 +307,7 @@ public static class YaraXTelemetry
         long? version = null,
         int? ruleCount = null)
     {
-        var reloadOutcome = succeeded ? "success" : "error";
+        var reloadOutcome = succeeded ? "success" : ErrorOutcome;
         if (activity is not null)
         {
             if (version.HasValue)
@@ -346,7 +344,7 @@ public static class YaraXTelemetry
                 activity.SetTag("yarax.rules.count", ruleCount.Value);
             }
 
-            var isError = string.Equals(syncOutcome, "error", StringComparison.Ordinal);
+            var isError = string.Equals(syncOutcome, ErrorOutcome, StringComparison.Ordinal);
             activity.SetStatus(isError ? ActivityStatusCode.Error : ActivityStatusCode.Ok, syncOutcome);
         }
 

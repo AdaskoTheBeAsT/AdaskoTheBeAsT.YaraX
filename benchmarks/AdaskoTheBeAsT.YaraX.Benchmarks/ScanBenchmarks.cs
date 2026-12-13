@@ -55,9 +55,7 @@ public class ScanBenchmarks : IDisposable
     {
         CreateAdaskoScanner(useNativeExecutionGuard: false);
         _adaskoIdentity = match =>
-        {
             _matched |= match.IdentifierEquals("target"u8) && match.NamespaceEquals("default"u8);
-        };
         VerifyResult(AdaskoIdentify());
     }
 

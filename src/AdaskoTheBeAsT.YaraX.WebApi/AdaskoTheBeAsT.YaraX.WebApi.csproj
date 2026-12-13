@@ -20,6 +20,7 @@
     <PackageReference Include="Grpc.AspNetCore.Server" Version="2.85.0" />
     <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="All" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
     <PackageReference Include="Microsoft.Identity.Web" Version="4.18.0" />
     <PackageReference Include="NetEscapades.AspNetCore.SecurityHeaders" Version="1.3.1" />
@@ -36,8 +37,6 @@
     <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop.Core\AdaskoTheBeAsT.YaraX.Interop.Core.csproj" />
     <ProjectReference Include="..\Native\AdaskoTheBeAsT.YaraX.Native\AdaskoTheBeAsT.YaraX.Native.csproj"
                       ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.Abstractions\AdaskoTheBeAsT.YaraX.Storage.Abstractions.csproj" />
-    <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Storage.FileSystem\AdaskoTheBeAsT.YaraX.Storage.FileSystem.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -18,7 +18,7 @@ internal static class SyntheticScanWorkload
                                      """;
 
     public static string GetFamilyMarker(int index) =>
-        string.Create(CultureInfo.InvariantCulture, $"pattern-{index:X4}-benchmark");
+        $"pattern-{index.ToString("X4", CultureInfo.InvariantCulture)}-benchmark";
 
     public static string CreateLargeRuleSource()
     {

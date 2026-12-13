@@ -3,7 +3,6 @@ using System.IO;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Interop;
-using AdaskoTheBeAsT.YaraX.Storage.Abstractions;
 using AdaskoTheBeAsT.YaraX.WebApi.Security;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
@@ -68,22 +67,6 @@ internal sealed class YaraXGrpcExceptionInterceptor(
     internal static (StatusCode Code, string ErrorCode, string Detail) ClassifyException(Exception exception) =>
         exception switch
         {
-            YaraXStoreNotFoundException => (
-                StatusCode.InvalidArgument,
-                "store_not_found",
-                "The requested payload store is not configured."),
-            YaraXInvalidObjectKeyException => (
-                StatusCode.InvalidArgument,
-                "invalid_object_key",
-                "The payload object key is invalid or outside the configured store boundary."),
-            YaraXPayloadNotFoundException => (
-                StatusCode.NotFound,
-                "payload_not_found",
-                "The requested payload object was not found."),
-            YaraXPayloadVersionMismatchException => (
-                StatusCode.FailedPrecondition,
-                "version_mismatch",
-                "The payload object version did not match the expected version."),
             YaraXPayloadTooLargeException => (
                 StatusCode.ResourceExhausted,
                 "payload_too_large",

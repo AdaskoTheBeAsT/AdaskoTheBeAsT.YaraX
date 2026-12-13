@@ -760,7 +760,7 @@ jobs:
             Write-Warning "NuGet.org flatcontainer indexing did not complete within 10 minutes; proceeding to open the PR anyway (re-run CI on the PR once indexing completes)."
           }
 
-      - name: Update <YaraXNativePackageVersion> in Interop.csproj
+      - name: Update <YaraXNativePackageVersion> in Interop.csproj and RuleSync.csproj
         shell: pwsh
         env:
           PACKAGE_VERSION: ${{ needs.resolve-version.outputs.package_version }}
@@ -778,9 +778,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          if git diff --quiet -- src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/Native/Directory.Build.props; then
-            echo "Interop.csproj and src/Native/Directory.Build.props are already pinned to ${PACKAGE_VERSION}."
-            echo "Interop native package version is already pinned to \`${PACKAGE_VERSION}\`; no PR needed." >> "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/AdaskoTheBeAsT.YaraX.RuleSync/AdaskoTheBeAsT.YaraX.RuleSync.csproj src/Native/Directory.Build.props; then
+            echo "Interop.csproj, RuleSync.csproj, and src/Native/Directory.Build.props are already pinned to ${PACKAGE_VERSION}."
+            echo "Interop and RuleSync native package version is already pinned to \`${PACKAGE_VERSION}\`; no PR needed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -789,13 +789,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git checkout -B "$branch"
-          git add src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/Native/Directory.Build.props
+          git add src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj src/AdaskoTheBeAsT.YaraX.RuleSync/AdaskoTheBeAsT.YaraX.RuleSync.csproj src/Native/Directory.Build.props
           git commit -m "chore(native): bump AdaskoTheBeAsT.YaraX.Native to ${PACKAGE_VERSION} (${YARAX_VERSION})"
           git push --force-with-lease origin "$branch"
 
           title="chore(native): pin AdaskoTheBeAsT.YaraX.Native to ${PACKAGE_VERSION}"
           body="$(cat <<PRBODY
-          Updates \`<YaraXNativePackageVersion>\` in \`src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj\` and \`<YaraXNativeVersion>\` in \`src/Native/Directory.Build.props\` to **\`${PACKAGE_VERSION}\`** (built from upstream \`VirusTotal/yara-x\` tag \`${YARAX_VERSION}\`).
+          Updates \`<YaraXNativePackageVersion>\` in \`src/AdaskoTheBeAsT.YaraX.Interop/AdaskoTheBeAsT.YaraX.Interop.csproj\` and \`src/AdaskoTheBeAsT.YaraX.RuleSync/AdaskoTheBeAsT.YaraX.RuleSync.csproj\`, plus \`<YaraXNativeVersion>\` in \`src/Native/Directory.Build.props\`, to **\`${PACKAGE_VERSION}\`** (built from upstream \`VirusTotal/yara-x\` tag \`${YARAX_VERSION}\`).
 
           - Published all 9 native packages (\`AdaskoTheBeAsT.YaraX.Native\` + 8 per-RID packages) via workflow run [${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}).
           - Note: pull requests created with \`GITHUB_TOKEN\` do not automatically trigger \`ci.yml\`; close and reopen the PR (or push an update) to trigger CI verification before merging.

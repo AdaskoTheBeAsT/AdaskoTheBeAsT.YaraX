@@ -7,7 +7,6 @@ using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Grpc.Internal;
 using AdaskoTheBeAsT.YaraX.Grpc.V1;
 using AdaskoTheBeAsT.YaraX.Interop;
-using AdaskoTheBeAsT.YaraX.Storage.Abstractions;
 using AdaskoTheBeAsT.YaraX.WebApi.Endpoints;
 using Grpc.Core;
 using Microsoft.Extensions.Options;
@@ -16,7 +15,6 @@ namespace AdaskoTheBeAsT.YaraX.WebApi.Grpc;
 
 internal sealed class YaraXGrpcScannerService(
     IYaraXScannerService scannerService,
-    IYaraXReferenceScannerService referenceScannerService,
     IOptions<YaraXConfiguration> configOptions)
     : AdaskoTheBeAsT.YaraX.Grpc.V1.YaraXScanner.YaraXScannerBase
 {
@@ -25,9 +23,6 @@ internal sealed class YaraXGrpcScannerService(
 
     private readonly IYaraXScannerService _scannerService =
         scannerService ?? throw new ArgumentNullException(nameof(scannerService));
-
-    private readonly IYaraXReferenceScannerService _referenceScannerService =
-        referenceScannerService ?? throw new ArgumentNullException(nameof(referenceScannerService));
 
     private readonly YaraXConfiguration _config =
         (configOptions ?? throw new ArgumentNullException(nameof(configOptions))).Value;
@@ -114,20 +109,17 @@ internal sealed class YaraXGrpcScannerService(
         return YaraXGrpcContractMapper.ToProto(result);
     }
 
-    public override async Task<ScanReferenceResponse> ScanReference(
+    public override Task<ScanReferenceResponse> ScanReference(
         ScanReferenceRequest request,
         ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
 
-        var mapped = YaraXGrpcContractMapper.FromProto(request);
-        ValidateOptionsOrThrow(mapped.Options);
-
-        var result = await _referenceScannerService
-            .ScanReferenceAsync(mapped, context.CancellationToken)
-            .ConfigureAwait(false);
-        return YaraXGrpcContractMapper.ToProto(result);
+        throw new RpcException(
+            new Status(
+                StatusCode.Unimplemented,
+                "Reference scanning moved to AdaskoTheBeAsT.FileScan."));
     }
 
     public override Task<RulesInfoResponse> GetRulesInfo(
@@ -230,16 +222,20 @@ internal sealed class YaraXGrpcScannerService(
         }
 
         var header = first.Header;
-        long? expectedLength = header.HasExpectedLength ? header.ExpectedLength : null;
-        if (expectedLength is < 0)
+        long? expectedLength = null;
+        if (header.HasExpectedLength)
         {
-            throw new InvalidDataException("Declared expected_length cannot be negative.");
-        }
+            if (header.ExpectedLength < 0)
+            {
+                throw new InvalidDataException("Declared expected_length cannot be negative.");
+            }
 
-        if (expectedLength.HasValue
-            && expectedLength.Value > _config.MaxFileBytes)
-        {
-            throw new YaraXPayloadTooLargeException(_config.MaxFileBytes, expectedLength.Value);
+            if (header.ExpectedLength > _config.MaxFileBytes)
+            {
+                throw new YaraXPayloadTooLargeException(_config.MaxFileBytes, header.ExpectedLength);
+            }
+
+            expectedLength = header.ExpectedLength;
         }
 
         var options = YaraXGrpcContractMapper.FromProto(header.Options);

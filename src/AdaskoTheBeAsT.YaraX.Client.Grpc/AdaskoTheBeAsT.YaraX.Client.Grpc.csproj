@@ -7,7 +7,7 @@
     <IsPackable>true</IsPackable>
     <PackageId>AdaskoTheBeAsT.YaraX.Client.Grpc</PackageId>
     <Title>AdaskoTheBeAsT.YaraX.Client.Grpc</Title>
-    <Description>Typed gRPC client for AdaskoTheBeAsT.YaraX.WebApi with client-streaming scans, reference-based scans, unary transient retries, and optional Microsoft Entra ID M2M authentication.</Description>
+    <Description>Typed gRPC client for AdaskoTheBeAsT.YaraX.WebApi with client-streaming scans, unary transient retries, and optional Microsoft Entra ID M2M authentication.</Description>
     <PackageTags>yara;yara-x;virustotal;grpc;grpc-client;entra-id;security;malware;scanner</PackageTags>
   </PropertyGroup>
 

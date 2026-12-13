@@ -1,11 +1,11 @@
 <Project>
 
   <PropertyGroup Label="Package">
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <Authors>AdaskoTheBeAsT</Authors>
     <Company>AdaskoTheBeAsT</Company>
     <Product>AdaskoTheBeAsT.YaraX</Product>
-    <Description>Managed .NET native wrapper, hosted worker service, Web API, and HTTP client for VirusTotal YARA-X.</Description>
+    <Description>Managed .NET native wrapper, zero-downtime YARA Forge rule updater, Web API (REST + gRPC), and typed HTTP/gRPC clients for VirusTotal YARA-X.</Description>
     <Copyright>Copyright © AdaskoTheBeAsT. All rights Reserved</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.YaraX</PackageProjectUrl>

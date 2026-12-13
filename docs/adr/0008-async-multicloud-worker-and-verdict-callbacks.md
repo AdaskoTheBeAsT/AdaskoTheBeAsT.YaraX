@@ -1,7 +1,9 @@
 # 0008: Async multi-cloud scanning worker (Azure, AWS, GCP) and verdict delivery
 
-- **Status:** Accepted
+- **Status:** Accepted (package topology amended by [ADR 0011](0011-decoupled-messaging-packages-and-broker-ecosystem.md))
 - **Date:** 2026-12-01
+
+> **Amendment Note ([ADR 0011](0011-decoupled-messaging-packages-and-broker-ecosystem.md)):** Messaging contracts (`IYaraXScanJobSource`, `IYaraXVerdictSink`) and broker adapters originally grouped inside `Storage.Abstractions` and `Storage.{Azure,Aws,GoogleCloud}` have been extracted into `AdaskoTheBeAsT.YaraX.Messaging.Abstractions` and 10 dedicated `AdaskoTheBeAsT.YaraX.Messaging.*` broker packages (Azure Service Bus, Azure Storage Queue, Azure Event Hubs, AWS SQS, AWS SNS, AWS EventBridge, Google Cloud Pub/Sub, Apache Kafka, RabbitMQ, and RabbitMQ Streams). `Storage.Azure`, `Storage.Aws`, and `Storage.GoogleCloud` now contain only `IYaraXPayloadStore` and opt-in post-scan tagging. All worker security, TOCTOU pinning, lock-renewal, and verdict-delivery invariants in this ADR remain unchanged.
 
 ## Context
 

@@ -13,6 +13,14 @@
     <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
     <Description>Standalone .NET CLI tool (yarax-rulesync, MIT) with bundled YARA-X native libraries (BSD 3-Clause) that downloads, verifies, and precompiles YARA Forge rule bundles (Core, Extended, Full) into binary .yrxc files for zero-downtime YARA-X hot reload.</Description>
     <PackageTags>yara;yara-x;virustotal;yara-forge;dotnet-tool;cli;rulesync;security;malware</PackageTags>
+    <!--
+      Pinned NuGet version of AdaskoTheBeAsT.YaraX.Native (mirrors upstream VirusTotal/yara-x version, e.g. 1.25.0).
+      Keep in sync with AdaskoTheBeAsT.YaraX.Interop.csproj via scripts/update-native-package-version.ps1.
+      Using a PackageReference ensures dotnet pack without rebuilding bundles all 8 RID native libraries inside the tool package.
+      Pass -p:UseLocalYaraXNativeProject=true to force the local src/Native ProjectReference during offline development.
+    -->
+    <YaraXNativePackageVersion>1.25.0</YaraXNativePackageVersion>
+    <UseLocalYaraXNativeProject Condition="'$(UseLocalYaraXNativeProject)' == '' And '$(YaraXNativePackageVersion)' == ''">true</UseLocalYaraXNativeProject>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,13 +32,17 @@
 
   <ItemGroup>
     <PackageReference Include="System.CommandLine" Version="3.0.0" />
+    <PackageReference Include="AdaskoTheBeAsT.YaraX.Native"
+                      Version="$(YaraXNativePackageVersion)"
+                      Condition="'$(UseLocalYaraXNativeProject)' != 'true'" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Contracts\AdaskoTheBeAsT.YaraX.Contracts.csproj" />
     <ProjectReference Include="..\AdaskoTheBeAsT.YaraX.Interop.Core\AdaskoTheBeAsT.YaraX.Interop.Core.csproj" />
     <ProjectReference Include="..\Native\AdaskoTheBeAsT.YaraX.Native\AdaskoTheBeAsT.YaraX.Native.csproj"
-                      ReferenceOutputAssembly="false" />
+                      ReferenceOutputAssembly="false"
+                      Condition="'$(UseLocalYaraXNativeProject)' == 'true'" />
   </ItemGroup>
 
 </Project>

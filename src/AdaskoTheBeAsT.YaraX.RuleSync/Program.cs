@@ -21,13 +21,24 @@ internal static class Program
     public static Task<int> Main(string[] args) => RunAsync(args);
 #pragma warning restore CC0061
 
-    internal static async Task<int> RunAsync(
+    internal static Task<int> RunAsync(
         string[] args,
         TextWriter? output = null,
         TextWriter? error = null,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(args, output, error, enforceOutboundUrlValidation: true, cancellationToken);
+
+    internal static async Task<int> RunAsync(
+        string[] args,
+        TextWriter? output,
+        TextWriter? error,
+        bool enforceOutboundUrlValidation,
         CancellationToken cancellationToken = default)
     {
-        var rootCommand = RuleSyncCliOptions.CreateRootCommand(ExecuteAsync);
+        var rootCommand = RuleSyncCliOptions.CreateRootCommand((
+            cliOptions,
+            parseResult,
+            ct) => ExecuteAsync(cliOptions, parseResult, enforceOutboundUrlValidation, ct));
         var parseResult = rootCommand.Parse(args);
         var invocationConfiguration = new InvocationConfiguration
         {
@@ -83,6 +94,7 @@ internal static class Program
     private static async Task<int> ExecuteAsync(
         RuleSyncCliOptions cliOptions,
         ParseResult parseResult,
+        bool enforceOutboundUrlValidation,
         CancellationToken cancellationToken)
     {
         var stdout = parseResult.InvocationConfiguration.Output;
@@ -104,6 +116,7 @@ internal static class Program
         config.YaraForge.ReleaseTag = cliOptions.ReleaseTag;
         config.YaraForge.GitHubToken = cliOptions.GitHubToken;
         config.YaraForge.KeepSourceRuleFile = cliOptions.KeepSourceRuleFile;
+        config.YaraForge.EnforceOutboundUrlValidation = enforceOutboundUrlValidation;
         if (!string.IsNullOrWhiteSpace(cliOptions.ApiBaseUrl))
         {
             config.YaraForge.ApiBaseUrl = cliOptions.ApiBaseUrl;

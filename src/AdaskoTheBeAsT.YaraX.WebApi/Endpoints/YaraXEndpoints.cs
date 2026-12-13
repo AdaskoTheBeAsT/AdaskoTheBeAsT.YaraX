@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using AdaskoTheBeAsT.Interop.Execution.AspNetCore;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Interop;
-using AdaskoTheBeAsT.YaraX.Storage.Abstractions;
 using AdaskoTheBeAsT.YaraX.WebApi.Middleware;
 using AdaskoTheBeAsT.YaraX.WebApi.Security;
 using Asp.Versioning;
@@ -21,6 +20,9 @@ namespace AdaskoTheBeAsT.YaraX.WebApi.Endpoints;
 
 public static class YaraXEndpoints
 {
+    private const string JsonContentType = "application/json";
+    private const string OctetStreamContentType = "application/octet-stream";
+
     public static IEndpointRouteBuilder MapYaraXHealthProbes(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -101,8 +103,8 @@ public static class YaraXEndpoints
 
         scanGroup.MapPost("/scan", HandleScanStreamAsync)
             .WithMetadata(new YaraXEndpointBodyLimitMetadata(YaraXEndpointBodyLimitKind.StreamScan))
-            .WithMetadata(new RequiredContentTypeMetadata("application/octet-stream"))
-            .Accepts<byte[]>("application/octet-stream")
+            .WithMetadata(new RequiredContentTypeMetadata(OctetStreamContentType))
+            .Accepts<byte[]>(OctetStreamContentType)
             .Produces<YaraXScanResult>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
@@ -113,23 +115,10 @@ public static class YaraXEndpoints
 
         scanGroup.MapPost("/scan/bytes", HandleScanBytesAsync)
             .WithMetadata(new YaraXEndpointBodyLimitMetadata(YaraXEndpointBodyLimitKind.JsonScan))
-            .WithMetadata(new RequiredContentTypeMetadata("application/json"))
-            .Accepts<YaraXScanBytesRequest>("application/json")
+            .WithMetadata(new RequiredContentTypeMetadata(JsonContentType))
+            .Accepts<YaraXScanBytesRequest>(JsonContentType)
             .Produces<YaraXScanResult>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
-            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
-            .WithExecutionExceptionHandling("YARA worker unavailable.");
-
-        scanGroup.MapPost("/scan/reference", HandleScanReferenceAsync)
-            .WithMetadata(new RequiredContentTypeMetadata("application/json"))
-            .Accepts<YaraXScanReferenceRequest>("application/json")
-            .Produces<YaraXReferenceScanResult>()
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
@@ -282,24 +271,6 @@ public static class YaraXEndpoints
                 request.Data,
                 request.Options,
                 cancellationToken)
-            .ConfigureAwait(false);
-        return TypedResults.Ok(result);
-    }
-
-    private static async Task<Results<Ok<YaraXReferenceScanResult>, ProblemHttpResult>> HandleScanReferenceAsync(
-        YaraXScanReferenceRequest request,
-        IYaraXReferenceScannerService referenceScanner,
-        IOptions<YaraXConfiguration> configOptions,
-        CancellationToken cancellationToken)
-    {
-        var validationError = ValidateScanOptions(request.Options, configOptions.Value);
-        if (validationError is not null)
-        {
-            return validationError;
-        }
-
-        var result = await referenceScanner
-            .ScanReferenceAsync(request, cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.Ok(result);
     }

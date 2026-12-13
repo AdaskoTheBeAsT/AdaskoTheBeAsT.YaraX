@@ -6,8 +6,6 @@ using AdaskoTheBeAsT.Interop.Execution.AspNetCore;
 using AdaskoTheBeAsT.Interop.Execution.Hosting;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Interop;
-using AdaskoTheBeAsT.YaraX.Storage.Abstractions;
-using AdaskoTheBeAsT.YaraX.Storage.FileSystem;
 using AdaskoTheBeAsT.YaraX.WebApi.Endpoints;
 using AdaskoTheBeAsT.YaraX.WebApi.Extensions;
 using AdaskoTheBeAsT.YaraX.WebApi.Middleware;
@@ -63,8 +61,6 @@ public class Program
         builder.Services.AddOptions<YaraXConfiguration>().BindConfiguration(nameof(YaraXConfiguration));
         builder.AddResilientYaraForgeHttpClient();
         builder.Services.AddYaraXInterop();
-        builder.Services.AddYaraXReferenceScanning();
-        builder.Services.AddYaraXFileSystemPayloadStores(builder.Configuration);
         var grpcSettings = builder.AddYaraXGrpc();
 
         var app = builder.Build();

@@ -12,8 +12,6 @@ using AdaskoTheBeAsT.YaraX.Client.Grpc;
 using AdaskoTheBeAsT.YaraX.Client.Http;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Interop;
-using AdaskoTheBeAsT.YaraX.Storage.Abstractions;
-using AdaskoTheBeAsT.YaraX.Storage.FileSystem;
 using AdaskoTheBeAsT.YaraX.WebApi.Endpoints;
 using AdaskoTheBeAsT.YaraX.WebApi.Extensions;
 using AdaskoTheBeAsT.YaraX.WebApi.Grpc;
@@ -29,183 +27,38 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
 
-#pragma warning disable IDISP001, IDISP003, IDISP014, SCS0018, SEC0112, SEC0116 // Integration tests manage AlbaHost, Kestrel, channels, and temp dirs.
+#pragma warning disable IDISP001, IDISP003, IDISP014, SCS0018, SEC0112, SEC0116 // Integration tests manage AlbaHost, Kestrel, and channels.
 
 namespace AdaskoTheBeAsT.YaraX.WebApi.IntegrationTest;
 
 public sealed class YaraXReferenceAndGrpcIntegrationTests
 {
     [Fact]
-    public async Task HttpScanReference_SupportsBothReadModesVersionPinningAndErrorStatusCodesAsync()
+    public async Task HttpScanReference_IsNotMappedOnPureLayer1WebApiAsync()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var storeDir = new TempDirectoryScope();
-        var cleanPath = Path.Combine(storeDir.Path, "clean.txt");
-        var dirtyPath = Path.Combine(storeDir.Path, "nested", "eicar-smoke.bin");
-        var oversizedPath = Path.Combine(storeDir.Path, "too-big.bin");
-        Directory.CreateDirectory(Path.GetDirectoryName(dirtyPath)!);
-
-        await File.WriteAllTextAsync(cleanPath, "harmless payload", ct);
-        await File.WriteAllTextAsync(dirtyPath, $"prefix-{YaraXWebApiTestSupport.SmokeMarker}-suffix", ct);
-        await File.WriteAllBytesAsync(oversizedPath, new byte[4096], ct);
-
         await using var host = await AlbaHost.For<Program>(builder =>
         {
             builder.UseEnvironment("Development");
             builder.UseSetting("Authentication:Enabled", "false");
-            builder.UseSetting("YaraXConfiguration:MaxFileBytes", "2048");
-            builder.UseSetting("YaraXPayloadStores:FileSystem:0:StoreName", "spool-store");
-            builder.UseSetting("YaraXPayloadStores:FileSystem:0:RootDirectory", storeDir.Path);
-            builder.UseSetting("YaraXPayloadStores:FileSystem:0:ReadMode", nameof(YaraXPayloadReadMode.StreamToSpool));
-            builder.UseSetting("YaraXPayloadStores:FileSystem:1:StoreName", "mmap-store");
-            builder.UseSetting("YaraXPayloadStores:FileSystem:1:RootDirectory", storeDir.Path);
-            builder.UseSetting(
-                "YaraXPayloadStores:FileSystem:1:ReadMode",
-                nameof(YaraXPayloadReadMode.DirectLocalFileMmap));
         });
 
-        using var httpClient = host.Server.CreateClient();
-        var scannerClient = new YaraXScannerClient(
-            httpClient,
-            new YaraXWebApiTestSupport.StaticOptionsMonitor(new YaraXClientOptions()));
-
-        // 1. StreamToSpool clean + matching
-        var cleanSpool = await scannerClient.ScanReferenceAsync(
-            new YaraXScanReferenceRequest
-            {
-                StoreName = "spool-store",
-                ObjectKey = "clean.txt",
-            },
-            ct);
-        cleanSpool.ScanResult.IsMatch.Should().BeFalse();
-        cleanSpool.StoreName.Should().Be("spool-store");
-        cleanSpool.ObjectKey.Should().Be("clean.txt");
-        cleanSpool.ScannedVersion.Should().NotBeNullOrWhiteSpace();
-        cleanSpool.RulesVersion.Should().BePositive();
-
-        var dirtySpool = await scannerClient.ScanReferenceAsync(
-            new YaraXScanReferenceRequest
-            {
-                StoreName = "spool-store",
-                ObjectKey = "nested/eicar-smoke.bin",
-            },
-            ct);
-        dirtySpool.ScanResult.IsMatch.Should().BeTrue();
-        dirtySpool.ScanResult.Matches.Should().NotBeEmpty();
-
-        // 2. DirectLocalFileMmap zero-copy native scan with exact version pin
-        var dirtyMmap = await scannerClient.ScanReferenceAsync(
-            new YaraXScanReferenceRequest
-            {
-                StoreName = "mmap-store",
-                ObjectKey = "nested/eicar-smoke.bin",
-                ExpectedVersion = dirtySpool.ScannedVersion,
-            },
-            ct);
-        dirtyMmap.ScanResult.IsMatch.Should().BeTrue();
-        dirtyMmap.StoreName.Should().Be("mmap-store");
-        dirtyMmap.ScannedVersion.Should().Be(dirtySpool.ScannedVersion);
-
-        // 3. Version mismatch -> 409 Conflict
         await host.Scenario(s =>
         {
             s.Post.Json(
                     new YaraXScanReferenceRequest
                     {
-                        StoreName = "mmap-store",
-                        ObjectKey = "nested/eicar-smoke.bin",
-                        ExpectedVersion = "0:0",
-                    })
-                .ToUrl("/api/v1/yarax/scan/reference");
-            s.StatusCodeShouldBe(409);
-        });
-
-        // 4. Unknown store -> 400 Bad Request
-        await host.Scenario(s =>
-        {
-            s.Post.Json(
-                    new YaraXScanReferenceRequest
-                    {
-                        StoreName = "unknown-store",
+                        StoreName = "any-store",
                         ObjectKey = "clean.txt",
-                    })
-                .ToUrl("/api/v1/yarax/scan/reference");
-            s.StatusCodeShouldBe(400);
-        });
-
-        // 5. Path traversal -> 400 Bad Request
-        await host.Scenario(s =>
-        {
-            s.Post.Json(
-                    new YaraXScanReferenceRequest
-                    {
-                        StoreName = "spool-store",
-                        ObjectKey = "../outside.txt",
-                    })
-                .ToUrl("/api/v1/yarax/scan/reference");
-            s.StatusCodeShouldBe(400);
-        });
-
-        // 6. Missing object -> 404 Not Found
-        await host.Scenario(s =>
-        {
-            s.Post.Json(
-                    new YaraXScanReferenceRequest
-                    {
-                        StoreName = "spool-store",
-                        ObjectKey = "missing-file.bin",
                     })
                 .ToUrl("/api/v1/yarax/scan/reference");
             s.StatusCodeShouldBe(404);
         });
-
-        // 7. Oversized object -> 413 Payload Too Large
-        await host.Scenario(s =>
-        {
-            s.Post.Json(
-                    new YaraXScanReferenceRequest
-                    {
-                        StoreName = "spool-store",
-                        ObjectKey = "too-big.bin",
-                    })
-                .ToUrl("/api/v1/yarax/scan/reference");
-            s.StatusCodeShouldBe(413);
-        });
-
-        // 8. Invalid scan options -> 400 Bad Request
-        await host.Scenario(s =>
-        {
-            s.Post.Json(
-                    new YaraXScanReferenceRequest
-                    {
-                        StoreName = "spool-store",
-                        ObjectKey = "clean.txt",
-                        Options = new YaraXScanOptions
-                        {
-                            TimeoutSeconds = -1,
-                        },
-                    })
-                .ToUrl("/api/v1/yarax/scan/reference");
-            s.StatusCodeShouldBe(400);
-        });
-
-        // 9. Wrong Content-Type -> 415 Unsupported Media Type
-        await host.Scenario(s =>
-        {
-            s.Post.Text("{}").ContentType("text/plain").ToUrl("/api/v1/yarax/scan/reference");
-            s.StatusCodeShouldBe(415);
-        });
     }
 
     [Fact]
-    public async Task GrpcScanner_EndToEnd_CoversAllRpcsNonDisposingStreamAndErrorTrailersAsync()
+    public async Task GrpcScanner_EndToEnd_CoversLayer1RpcsNonDisposingStreamAndErrorTrailersAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var storeDir = new TempDirectoryScope();
-        var dirtyPath = Path.Combine(storeDir.Path, "sample.bin");
-        var oversizedPath = Path.Combine(storeDir.Path, "huge.bin");
-        await File.WriteAllTextAsync(dirtyPath, $"marker:{YaraXWebApiTestSupport.SmokeMarker}", ct);
-        await File.WriteAllBytesAsync(oversizedPath, new byte[80 * 1024], ct);
 
         await using var host = await AlbaHost.For<Program>(builder =>
         {
@@ -215,11 +68,6 @@ public sealed class YaraXReferenceAndGrpcIntegrationTests
             builder.UseSetting("YaraXConfiguration:MaxInMemoryScanBytes", "65536");
             builder.UseSetting("YaraXConfiguration:MaxJsonScanBytes", "65536");
             builder.UseSetting("YaraXConfiguration:MaxFileBytes", "65536");
-            builder.UseSetting("YaraXPayloadStores:FileSystem:0:StoreName", "staging");
-            builder.UseSetting("YaraXPayloadStores:FileSystem:0:RootDirectory", storeDir.Path);
-            builder.UseSetting(
-                "YaraXPayloadStores:FileSystem:0:ReadMode",
-                nameof(YaraXPayloadReadMode.DirectLocalFileMmap));
         });
 
         using var handler = host.Server.CreateHandler();
@@ -273,74 +121,24 @@ public sealed class YaraXReferenceAndGrpcIntegrationTests
         streamResult.ScannedBytes.Should().Be(streamPayload.LongLength);
         trackedStream.WasDisposed.Should().BeFalse();
 
-        // 4. ScanReference direct mmap + error mapping + yarax-error trailers
-        var refOk = await client.ScanReferenceAsync(
-            new YaraXScanReferenceRequest
-            {
-                StoreName = "staging",
-                ObjectKey = "sample.bin",
-            },
-            ct);
-        refOk.ScanResult.IsMatch.Should().BeTrue();
-        refOk.ScannedVersion.Should().NotBeNullOrWhiteSpace();
-
-        Func<Task> mismatchAct = async () => await client.ScanReferenceAsync(
-            new YaraXScanReferenceRequest
-            {
-                StoreName = "staging",
-                ObjectKey = "sample.bin",
-                ExpectedVersion = "bad-version",
-            },
-            ct);
-        var mismatchEx = (await mismatchAct.Should().ThrowAsync<RpcException>()).Which;
-        mismatchEx.StatusCode.Should().Be(StatusCode.FailedPrecondition);
-        mismatchEx.Trailers.GetValue(YaraXGrpcExceptionInterceptor.ErrorTrailerKey).Should().Be("version_mismatch");
-
-        Func<Task> notFoundAct = async () => await client.ScanReferenceAsync(
-            new YaraXScanReferenceRequest
-            {
-                StoreName = "staging",
-                ObjectKey = "missing.bin",
-            },
-            ct);
-        var notFoundEx = (await notFoundAct.Should().ThrowAsync<RpcException>()).Which;
-        notFoundEx.StatusCode.Should().Be(StatusCode.NotFound);
-        notFoundEx.Trailers.GetValue(YaraXGrpcExceptionInterceptor.ErrorTrailerKey).Should().Be("payload_not_found");
-
-        Func<Task> traversalAct = async () => await client.ScanReferenceAsync(
-            new YaraXScanReferenceRequest
-            {
-                StoreName = "staging",
-                ObjectKey = "../escape.bin",
-            },
-            ct);
-        var traversalEx = (await traversalAct.Should().ThrowAsync<RpcException>()).Which;
-        traversalEx.StatusCode.Should().Be(StatusCode.InvalidArgument);
-        traversalEx.Trailers.GetValue(YaraXGrpcExceptionInterceptor.ErrorTrailerKey).Should().Be("invalid_object_key");
-
-        Func<Task> unknownStoreAct = async () => await client.ScanReferenceAsync(
-            new YaraXScanReferenceRequest
-            {
-                StoreName = "missing-store",
-                ObjectKey = "sample.bin",
-            },
-            ct);
-        var unknownStoreEx = (await unknownStoreAct.Should().ThrowAsync<RpcException>()).Which;
-        unknownStoreEx.StatusCode.Should().Be(StatusCode.InvalidArgument);
-        unknownStoreEx.Trailers.GetValue(YaraXGrpcExceptionInterceptor.ErrorTrailerKey).Should().Be("store_not_found");
-
-        Func<Task> oversizedAct = async () => await client.ScanReferenceAsync(
-            new YaraXScanReferenceRequest
-            {
-                StoreName = "staging",
-                ObjectKey = "huge.bin",
-            },
-            ct);
+        // 4. Oversized ScanBytes -> ResourceExhausted with yarax-error trailer
+        Func<Task> oversizedAct = async () => await client.ScanBytesAsync(new byte[80 * 1024], cancellationToken: ct);
         var oversizedEx = (await oversizedAct.Should().ThrowAsync<RpcException>()).Which;
         oversizedEx.StatusCode.Should().Be(StatusCode.ResourceExhausted);
         oversizedEx.Trailers.GetValue(YaraXGrpcExceptionInterceptor.ErrorTrailerKey).Should().Be("payload_too_large");
 
-        // 5. Raw gRPC protocol violation: ScanStream missing header -> InvalidArgument
+        // 5. ScanReference RPC returns Unimplemented on pure Layer 1 engine
+        Func<Task> refAct = async () => await client.ScanReferenceAsync(
+            new YaraXScanReferenceRequest
+            {
+                StoreName = "staging",
+                ObjectKey = "sample.bin",
+            },
+            ct);
+        var refEx = (await refAct.Should().ThrowAsync<RpcException>()).Which;
+        refEx.StatusCode.Should().Be(StatusCode.Unimplemented);
+
+        // 6. Raw gRPC protocol violation: ScanStream missing header -> InvalidArgument
         // Proto3 wire encoding for ScanStreamRequest { bytes chunk (field 2) = "no-header" }:
         // tag = (2 << 3) | 2 = 0x12, length = 9, followed by ASCII bytes.
         var rawBytesMarshaller = Marshallers.Create(static data => data, static data => data);
@@ -409,11 +207,11 @@ public sealed class YaraXReferenceAndGrpcIntegrationTests
         using var wrongRoleClient = new YaraXGrpcScannerClient(
             channel,
             tokenProvider: new RotatingTestTokenProvider(wrongRoleToken, wrongRoleToken));
-        Func<Task> wrongRoleAct = async () => await wrongRoleClient.GetRulesStatusAsync(ct);
-        var wrongRoleEx = (await wrongRoleAct.Should().ThrowAsync<RpcException>()).Which;
-        wrongRoleEx.StatusCode.Should().Be(StatusCode.PermissionDenied);
+        Func<Task> forbiddenAct = async () => await wrongRoleClient.GetRulesStatusAsync(ct);
+        var forbiddenEx = (await forbiddenAct.Should().ThrowAsync<RpcException>()).Which;
+        forbiddenEx.StatusCode.Should().Be(StatusCode.PermissionDenied);
 
-        // 3. First token expired -> client forces refresh once and succeeds with valid YaraX.Scan role!
+        // 3. Expired token followed by forceRefresh -> succeeds after 1 refresh
         var expiredToken = tokenFactory.CreateToken(roles: ["YaraX.Scan"], lifetime: TimeSpan.FromMinutes(-10));
         var validToken = tokenFactory.CreateToken(roles: ["YaraX.Scan"], lifetime: TimeSpan.FromMinutes(15));
         var tokenProvider = new RotatingTestTokenProvider(expiredToken, validToken);
@@ -448,11 +246,7 @@ public sealed class YaraXReferenceAndGrpcIntegrationTests
     public async Task LiveDualPortKestrel_ServesHttp1RestAndHttp2GrpcSimultaneouslyAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var storeDir = new TempDirectoryScope();
-        await File.WriteAllTextAsync(
-            Path.Combine(storeDir.Path, "live.txt"),
-            $"dual-port-{YaraXWebApiTestSupport.SmokeMarker}",
-            ct);
+        var payloadBytes = Encoding.UTF8.GetBytes($"dual-port-{YaraXWebApiTestSupport.SmokeMarker}");
 
         var httpPort = AllocateFreeLoopbackPort();
         var grpcPort = AllocateFreeLoopbackPort();
@@ -474,8 +268,6 @@ public sealed class YaraXReferenceAndGrpcIntegrationTests
                 ["Grpc:Enabled"] = "true",
                 ["Grpc:HttpPort"] = httpPort.ToString(CultureInfo.InvariantCulture),
                 ["Grpc:Port"] = grpcPort.ToString(CultureInfo.InvariantCulture),
-                ["YaraXPayloadStores:FileSystem:0:StoreName"] = "live-store",
-                ["YaraXPayloadStores:FileSystem:0:RootDirectory"] = storeDir.Path,
             });
 
         builder.ConfigureYaraXKestrel();
@@ -490,8 +282,6 @@ public sealed class YaraXReferenceAndGrpcIntegrationTests
         });
         builder.Services.AddOptions<YaraXConfiguration>().BindConfiguration(nameof(YaraXConfiguration));
         builder.Services.AddYaraXInterop();
-        builder.Services.AddYaraXReferenceScanning();
-        builder.Services.AddYaraXFileSystemPayloadStores(builder.Configuration);
         var grpcSettings = builder.AddYaraXGrpc();
         grpcSettings.Enabled.Should().BeTrue();
 
@@ -516,14 +306,8 @@ public sealed class YaraXReferenceAndGrpcIntegrationTests
             var restClient = new YaraXScannerClient(
                 httpClient,
                 new YaraXWebApiTestSupport.StaticOptionsMonitor(new YaraXClientOptions()));
-            var restRef = await restClient.ScanReferenceAsync(
-                new YaraXScanReferenceRequest
-                {
-                    StoreName = "live-store",
-                    ObjectKey = "live.txt",
-                },
-                ct);
-            restRef.ScanResult.IsMatch.Should().BeTrue();
+            var restScan = await restClient.ScanBytesAsync(payloadBytes, cancellationToken: ct);
+            restScan.IsMatch.Should().BeTrue();
 
             // Dedicated HTTP/2 (h2c) port serves gRPC
             var grpcOptions = new YaraXGrpcClientOptions
@@ -532,15 +316,9 @@ public sealed class YaraXReferenceAndGrpcIntegrationTests
                 Timeout = TimeSpan.FromSeconds(30),
             };
             using var grpcClient = new YaraXGrpcScannerClient(new StaticGrpcOptionsMonitor(grpcOptions));
-            var grpcRef = await grpcClient.ScanReferenceAsync(
-                new YaraXScanReferenceRequest
-                {
-                    StoreName = "live-store",
-                    ObjectKey = "live.txt",
-                },
-                ct);
-            grpcRef.ScanResult.IsMatch.Should().BeTrue();
-            grpcRef.ScannedVersion.Should().Be(restRef.ScannedVersion);
+            var grpcScan = await grpcClient.ScanBytesAsync(payloadBytes, cancellationToken: ct);
+            grpcScan.IsMatch.Should().BeTrue();
+            grpcScan.ScannedBytes.Should().Be(restScan.ScannedBytes);
         }
         finally
         {
@@ -553,32 +331,6 @@ public sealed class YaraXReferenceAndGrpcIntegrationTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
-    private sealed class TempDirectoryScope : IDisposable
-    {
-        public TempDirectoryScope()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"yarax-integ-{Guid.NewGuid():N}");
-            Directory.CreateDirectory(Path);
-        }
-
-        public string Path { get; }
-
-        public void Dispose()
-        {
-            if (Directory.Exists(Path))
-            {
-                try
-                {
-                    Directory.Delete(Path, recursive: true);
-                }
-                catch (IOException ex)
-                {
-                    _ = ex.Message;
-                }
-            }
-        }
     }
 
     private sealed class DisposeTrackingMemoryStream(byte[] buffer)
