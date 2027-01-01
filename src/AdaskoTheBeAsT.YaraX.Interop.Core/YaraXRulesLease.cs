@@ -1,5 +1,5 @@
 using System;
-using System.Threading;
+using AdaskoTheBeAsT.Interop.Execution;
 using AdaskoTheBeAsT.YaraX.Contracts;
 
 namespace AdaskoTheBeAsT.YaraX.Interop;
@@ -10,31 +10,25 @@ namespace AdaskoTheBeAsT.YaraX.Interop;
 /// </summary>
 public sealed class YaraXRulesLease : IDisposable
 {
-    private YaraXRulesSnapshot? _snapshot;
+    private readonly VersionedResourceLease<YaraXRulesSnapshot> _lease;
 
-    internal YaraXRulesLease(YaraXRulesSnapshot snapshot)
+    internal YaraXRulesLease(VersionedResourceLease<YaraXRulesSnapshot> lease)
     {
-        _snapshot = snapshot;
+        _lease = lease;
     }
 
-    public long Version => GetSnapshot().Version;
+    public long Version => _lease.Version;
 
-    public YaraXRules Rules => GetSnapshot().Rules;
+    public YaraXRules Rules => _lease.Resource.Rules;
 
-    public YaraXRulesStatus Status => GetSnapshot().Status;
+    public YaraXRulesStatus Status => _lease.Resource.GetOrCreateStatus(_lease.Version, _lease.LoadedAtUtc);
 
-    public YaraXRulesInfo GetRulesInfo() => GetSnapshot().GetOrBuildInfo();
+    public YaraXRulesInfo GetRulesInfo() => _lease.Resource.GetOrBuildInfo(_lease.Version, _lease.LoadedAtUtc);
 
     public void Dispose()
     {
-        var snapshot = Interlocked.Exchange(ref _snapshot, value: null);
-        snapshot?.Release();
-    }
-
-    private YaraXRulesSnapshot GetSnapshot()
-    {
-        var snapshot = Volatile.Read(ref _snapshot);
-        ObjectDisposedException.ThrowIf(snapshot is null, this);
-        return snapshot;
+#pragma warning disable IDISP007 // YaraXRulesLease assumes sole ownership of the wrapped VersionedResourceLease.
+        _lease.Dispose();
+#pragma warning restore IDISP007
     }
 }

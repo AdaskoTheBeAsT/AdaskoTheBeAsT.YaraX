@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.ExceptionServices;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using AdaskoTheBeAsT.Interop.Unmanaged;
@@ -9,8 +9,29 @@ using AdaskoTheBeAsT.YaraX.Contracts;
 
 namespace AdaskoTheBeAsT.YaraX.Interop.Native;
 
+[SuppressMessage(
+    "Security",
+    "S6640:Make sure that using \"unsafe\" is safe here",
+    Justification = "Reads length-bounded native YARA-X structs and registers static Cdecl callback pointers.")]
 internal static class YaraXCallbackMarshal
 {
+    private static readonly NativeCallbackStateSlot<YaraXCallbackContext<List<string>>> TagSlot = new();
+
+    private static readonly NativeCallbackStateSlot<YaraXCallbackContext<List<YaraXMetadataEntry>>>
+        MetadataSlot = new();
+
+    private static readonly NativeCallbackStateSlot<YaraXCallbackContext<List<string>>> PatternIdentifierSlot = new();
+
+    private static readonly NativeCallbackStateSlot<YaraXCallbackContext<List<YaraXPatternMatchGroup>>>
+        PatternMatchesGroupSlot = new();
+
+    private static readonly NativeCallbackStateSlot<YaraXCallbackContext<List<YaraXPatternMatch>>> MatchSlot = new();
+    private static readonly NativeCallbackStateSlot<YaraXCallbackContext<List<YaraXRuleInfo>>> RuleInfoSlot = new();
+    private static readonly NativeCallbackStateSlot<YaraXCallbackContext<List<string>>> ImportSlot = new();
+
+    private static readonly NativeCallbackStateSlot<YaraXCallbackContext<List<YaraXRuleProfilingInfo>>>
+        SlowestRulesSlot = new();
+
     internal static YaraXRuleMatch ExtractRuleMatch(
         YaraXNativeApi api,
         nint rulePtr,
@@ -52,256 +73,179 @@ internal static class YaraXCallbackMarshal
         };
     }
 
-    internal static List<string> ReadRuleTags(
+    internal static unsafe List<string> ReadRuleTags(
         YaraXNativeApi api,
         nint rulePtr)
     {
-        var state = new CallbackState<List<string>>(api, []);
-        YrxTagCallback callback = static (
-            tagPtr,
-            userData) =>
-        {
-            var current = FromUserData<CallbackState<List<string>>>(userData);
-            if (current.CapturedException is not null)
-            {
-                return;
-            }
-
-            try
-            {
-                if (tagPtr != nint.Zero)
-                {
-                    var tag = Marshal.PtrToStringUTF8(tagPtr);
-                    if (tag is not null)
-                    {
-                        current.Target.Add(tag);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                current.CaptureException(ex);
-            }
-        };
-
-        using var pin = UnmanagedLibrary.PinDelegate(callback);
-        var gcHandle = GCHandle.Alloc(state);
+        var target = new List<string>();
+        var context = YaraXCallbackContext<List<string>>.Rent(api, target);
         try
         {
-            var result = api.RuleIterTags(rulePtr, pin.Ptr, GCHandle.ToIntPtr(gcHandle));
-            state.ThrowIfFaulted();
+            using var scope = TagSlot.Push(context);
+            delegate* unmanaged[Cdecl]<nint, nint, void> callback = &OnTag;
+            var result = api.RuleIterTags(rulePtr, (nint)callback, nint.Zero);
+            context.Boundary.ThrowIfFaulted();
             api.ThrowIfFailed(result, "yrx_rule_iter_tags");
-            return state.Target;
+            return target;
         }
         finally
         {
-            gcHandle.Free();
+            YaraXCallbackContext<List<string>>.Return(context);
         }
     }
 
-    internal static List<YaraXMetadataEntry> ReadRuleMetadata(
+    internal static unsafe List<YaraXMetadataEntry> ReadRuleMetadata(
         YaraXNativeApi api,
         nint rulePtr)
     {
-        var state = new CallbackState<List<YaraXMetadataEntry>>(api, []);
-        YrxMetadataCallback callback = static (
-            metadataPtr,
-            userData) =>
-        {
-            var current = FromUserData<CallbackState<List<YaraXMetadataEntry>>>(userData);
-            if (current.CapturedException is not null)
-            {
-                return;
-            }
-
-            try
-            {
-                if (metadataPtr == nint.Zero)
-                {
-                    return;
-                }
-
-                var native = Marshal.PtrToStructure<NativeYrxMetadata>(metadataPtr);
-                current.Target.Add(ConvertMetadata(native));
-            }
-            catch (Exception ex)
-            {
-                current.CaptureException(ex);
-            }
-        };
-
-        using var pin = UnmanagedLibrary.PinDelegate(callback);
-        var gcHandle = GCHandle.Alloc(state);
+        var target = new List<YaraXMetadataEntry>();
+        var context = YaraXCallbackContext<List<YaraXMetadataEntry>>.Rent(api, target);
         try
         {
-            var result = api.RuleIterMetadata(rulePtr, pin.Ptr, GCHandle.ToIntPtr(gcHandle));
-            state.ThrowIfFaulted();
+            using var scope = MetadataSlot.Push(context);
+            delegate* unmanaged[Cdecl]<nint, nint, void> callback = &OnMetadata;
+            var result = api.RuleIterMetadata(rulePtr, (nint)callback, nint.Zero);
+            context.Boundary.ThrowIfFaulted();
             if (result == YaraXResultCode.NoMetadata)
             {
-                return state.Target;
+                return target;
             }
 
             api.ThrowIfFailed(result, "yrx_rule_iter_metadata");
-            return state.Target;
+            return target;
         }
         finally
         {
-            gcHandle.Free();
+            YaraXCallbackContext<List<YaraXMetadataEntry>>.Return(context);
         }
     }
 
-    internal static List<string> ReadRulePatternIdentifiers(
+    internal static unsafe List<string> ReadRulePatternIdentifiers(
         YaraXNativeApi api,
         nint rulePtr)
     {
-        var state = new CallbackState<List<string>>(api, []);
-        YrxPatternCallback callback = static (
-            patternPtr,
-            userData) =>
-        {
-            var current = FromUserData<CallbackState<List<string>>>(userData);
-            if (current.CapturedException is not null)
-            {
-                return;
-            }
-
-            try
-            {
-                if (patternPtr != nint.Zero)
-                {
-                    current.Target.Add(ReadPatternIdentifier(current.Api, patternPtr));
-                }
-            }
-            catch (Exception ex)
-            {
-                current.CaptureException(ex);
-            }
-        };
-
-        using var pin = UnmanagedLibrary.PinDelegate(callback);
-        var gcHandle = GCHandle.Alloc(state);
+        var target = new List<string>();
+        var context = YaraXCallbackContext<List<string>>.Rent(api, target);
         try
         {
-            var result = api.RuleIterPatterns(rulePtr, pin.Ptr, GCHandle.ToIntPtr(gcHandle));
-            state.ThrowIfFaulted();
+            using var scope = PatternIdentifierSlot.Push(context);
+            delegate* unmanaged[Cdecl]<nint, nint, void> callback = &OnPatternIdentifier;
+            var result = api.RuleIterPatterns(rulePtr, (nint)callback, nint.Zero);
+            context.Boundary.ThrowIfFaulted();
             api.ThrowIfFailed(result, "yrx_rule_iter_patterns");
-            return state.Target;
+            return target;
         }
         finally
         {
-            gcHandle.Free();
+            YaraXCallbackContext<List<string>>.Return(context);
         }
     }
 
-    internal static List<YaraXPatternMatchGroup> ReadRulePatternsWithMatches(
+    internal static unsafe List<YaraXPatternMatchGroup> ReadRulePatternsWithMatches(
         YaraXNativeApi api,
         nint rulePtr)
     {
-        var state = new CallbackState<List<YaraXPatternMatchGroup>>(api, []);
-        YrxPatternCallback callback = static (
-            patternPtr,
-            userData) =>
-        {
-            var current = FromUserData<CallbackState<List<YaraXPatternMatchGroup>>>(userData);
-            if (current.CapturedException is not null)
-            {
-                return;
-            }
-
-            try
-            {
-                if (patternPtr == nint.Zero)
-                {
-                    return;
-                }
-
-                var ident = ReadPatternIdentifier(current.Api, patternPtr);
-                var matches = ReadPatternMatches(current.Api, patternPtr);
-                current.Target.Add(
-                    new YaraXPatternMatchGroup
-                    {
-                        Identifier = ident,
-                        Matches = matches,
-                    });
-            }
-            catch (Exception ex)
-            {
-                current.CaptureException(ex);
-            }
-        };
-
-        using var pin = UnmanagedLibrary.PinDelegate(callback);
-        var gcHandle = GCHandle.Alloc(state);
+        var target = new List<YaraXPatternMatchGroup>();
+        var context = YaraXCallbackContext<List<YaraXPatternMatchGroup>>.Rent(api, target);
         try
         {
-            var result = api.RuleIterPatterns(rulePtr, pin.Ptr, GCHandle.ToIntPtr(gcHandle));
-            state.ThrowIfFaulted();
+            using var scope = PatternMatchesGroupSlot.Push(context);
+            delegate* unmanaged[Cdecl]<nint, nint, void> callback = &OnPatternWithMatches;
+            var result = api.RuleIterPatterns(rulePtr, (nint)callback, nint.Zero);
+            context.Boundary.ThrowIfFaulted();
             api.ThrowIfFailed(result, "yrx_rule_iter_patterns");
-            return state.Target;
+            return target;
         }
         finally
         {
-            gcHandle.Free();
+            YaraXCallbackContext<List<YaraXPatternMatchGroup>>.Return(context);
         }
     }
 
-    internal static List<YaraXPatternMatch> ReadPatternMatches(
+    internal static unsafe List<YaraXPatternMatch> ReadPatternMatches(
         YaraXNativeApi api,
         nint patternPtr)
     {
-        var state = new CallbackState<List<YaraXPatternMatch>>(api, []);
-        YrxMatchCallback callback = static (
-            matchPtr,
-            userData) =>
-        {
-            var current = FromUserData<CallbackState<List<YaraXPatternMatch>>>(userData);
-            if (current.CapturedException is not null)
-            {
-                return;
-            }
-
-            try
-            {
-                if (matchPtr == nint.Zero)
-                {
-                    return;
-                }
-
-                var native = Marshal.PtrToStructure<NativeYrxMatch>(matchPtr);
-                current.Target.Add(
-                    new YaraXPatternMatch
-                    {
-                        Offset = checked((long)native.Offset),
-                        Length = checked((long)native.Length),
-                        XorKey = native.XorKey,
-                    });
-            }
-            catch (Exception ex)
-            {
-                current.CaptureException(ex);
-            }
-        };
-
-        using var pin = UnmanagedLibrary.PinDelegate(callback);
-        var gcHandle = GCHandle.Alloc(state);
+        var target = new List<YaraXPatternMatch>();
+        var context = YaraXCallbackContext<List<YaraXPatternMatch>>.Rent(api, target);
         try
         {
-            var result = api.PatternIterMatches(patternPtr, pin.Ptr, GCHandle.ToIntPtr(gcHandle));
-            state.ThrowIfFaulted();
+            using var scope = MatchSlot.Push(context);
+            delegate* unmanaged[Cdecl]<nint, nint, void> callback = &OnMatch;
+            var result = api.PatternIterMatches(patternPtr, (nint)callback, nint.Zero);
+            context.Boundary.ThrowIfFaulted();
             api.ThrowIfFailed(result, "yrx_pattern_iter_matches");
-            return state.Target;
+            return target;
         }
         finally
         {
-            gcHandle.Free();
+            YaraXCallbackContext<List<YaraXPatternMatch>>.Return(context);
         }
     }
 
-    internal static T FromUserData<T>(nint userData)
-        where T : class
+    internal static unsafe List<YaraXRuleInfo> ReadRules(
+        YaraXNativeApi api,
+        nint rulesHandle)
     {
-        var handle = GCHandle.FromIntPtr(userData);
-        return (T)(handle.Target ?? throw new InvalidOperationException("Callback state handle target was null."));
+        var target = new List<YaraXRuleInfo>();
+        var context = YaraXCallbackContext<List<YaraXRuleInfo>>.Rent(api, target);
+        try
+        {
+            using var scope = RuleInfoSlot.Push(context);
+            delegate* unmanaged[Cdecl]<nint, nint, void> callback = &OnRuleInfo;
+            var result = api.RulesIter(rulesHandle, (nint)callback, nint.Zero);
+            context.Boundary.ThrowIfFaulted();
+            api.ThrowIfFailed(result, "yrx_rules_iter");
+            return target;
+        }
+        finally
+        {
+            YaraXCallbackContext<List<YaraXRuleInfo>>.Return(context);
+        }
+    }
+
+    internal static unsafe List<string> ReadImports(
+        YaraXNativeApi api,
+        nint rulesHandle)
+    {
+        var target = new List<string>();
+        var context = YaraXCallbackContext<List<string>>.Rent(api, target);
+        try
+        {
+            using var scope = ImportSlot.Push(context);
+            delegate* unmanaged[Cdecl]<nint, nint, void> callback = &OnImport;
+            var result = api.RulesIterImports(rulesHandle, (nint)callback, nint.Zero);
+            context.Boundary.ThrowIfFaulted();
+            api.ThrowIfFailed(result, "yrx_rules_iter_imports");
+            return target;
+        }
+        finally
+        {
+            YaraXCallbackContext<List<string>>.Return(context);
+        }
+    }
+
+    internal static unsafe YaraXResultCode TryReadSlowestRules(
+        YaraXNativeApi api,
+        nint scannerHandle,
+        int count,
+        out IReadOnlyList<YaraXRuleProfilingInfo> rules)
+    {
+        var target = new List<YaraXRuleProfilingInfo>();
+        var context = YaraXCallbackContext<List<YaraXRuleProfilingInfo>>.Rent(api, target);
+        try
+        {
+            using var scope = SlowestRulesSlot.Push(context);
+            delegate* unmanaged[Cdecl]<nint, nint, double, double, nint, void> callback = &OnSlowestRule;
+            var result = api.ScannerIterSlowestRules(scannerHandle, (nuint)count, (nint)callback, nint.Zero);
+            context.Boundary.ThrowIfFaulted();
+            rules = target;
+            return result;
+        }
+        finally
+        {
+            YaraXCallbackContext<List<YaraXRuleProfilingInfo>>.Return(context);
+        }
     }
 
     internal static ReadOnlySpan<byte> ReadRuleIdentifierUtf8(
@@ -310,7 +254,9 @@ internal static class YaraXCallbackMarshal
     {
         var result = api.RuleIdentifier(rulePtr, out var ptr, out var length);
         api.ThrowIfFailed(result, "yrx_rule_identifier");
-        return ReadBorrowedUtf8(ptr, length);
+        return ptr == nint.Zero || length == 0
+            ? []
+            : NativeUtf8View.FromPointer(ptr, length).Bytes;
     }
 
     internal static ReadOnlySpan<byte> ReadRuleNamespaceUtf8(
@@ -319,17 +265,229 @@ internal static class YaraXCallbackMarshal
     {
         var result = api.RuleNamespace(rulePtr, out var ptr, out var length);
         api.ThrowIfFailed(result, "yrx_rule_namespace");
-        return ReadBorrowedUtf8(ptr, length);
+        return ptr == nint.Zero || length == 0
+            ? []
+            : NativeUtf8View.FromPointer(ptr, length).Bytes;
     }
 
-    [SuppressMessage(
-        "Security",
-        "S6640:Make sure that using \"unsafe\" is safe here",
-        Justification = "Reads a length-bounded slice while the native matched rule is valid.")]
-    private static unsafe ReadOnlySpan<byte> ReadBorrowedUtf8(
-        nint ptr,
-        nuint length) =>
-        ptr == nint.Zero ? [] : new ReadOnlySpan<byte>((void*)ptr, checked((int)length));
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnTag(
+        nint tagPtr,
+        nint userData)
+    {
+        if (!TagSlot.TryGetCurrent(out var current)
+            || current is null
+            || current.Boundary.HasException
+            || tagPtr == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            var tag = NativeUtf8View.FromTrustedNullTerminated(tagPtr).ToStringOrNull(throwOnInvalidBytes: false);
+            if (tag is not null)
+            {
+                current.Target.Add(tag);
+            }
+        }
+        catch (Exception ex)
+        {
+            current.Boundary.Capture(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe void OnMetadata(
+        nint metadataPtr,
+        nint userData)
+    {
+        if (!MetadataSlot.TryGetCurrent(out var current)
+            || current is null
+            || current.Boundary.HasException
+            || metadataPtr == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            var native = Unsafe.ReadUnaligned<NativeYrxMetadata>((void*)metadataPtr);
+            current.Target.Add(ConvertMetadata(native));
+        }
+        catch (Exception ex)
+        {
+            current.Boundary.Capture(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnPatternIdentifier(
+        nint patternPtr,
+        nint userData)
+    {
+        if (!PatternIdentifierSlot.TryGetCurrent(out var current)
+            || current is null
+            || current.Boundary.HasException
+            || patternPtr == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            current.Target.Add(ReadPatternIdentifier(current.Api, patternPtr));
+        }
+        catch (Exception ex)
+        {
+            current.Boundary.Capture(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnPatternWithMatches(
+        nint patternPtr,
+        nint userData)
+    {
+        if (!PatternMatchesGroupSlot.TryGetCurrent(out var current)
+            || current is null
+            || current.Boundary.HasException
+            || patternPtr == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            var ident = ReadPatternIdentifier(current.Api, patternPtr);
+            var matches = ReadPatternMatches(current.Api, patternPtr);
+            current.Target.Add(
+                new YaraXPatternMatchGroup
+                {
+                    Identifier = ident,
+                    Matches = matches,
+                });
+        }
+        catch (Exception ex)
+        {
+            current.Boundary.Capture(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe void OnMatch(
+        nint matchPtr,
+        nint userData)
+    {
+        if (!MatchSlot.TryGetCurrent(out var current)
+            || current is null
+            || current.Boundary.HasException
+            || matchPtr == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            var native = Unsafe.ReadUnaligned<NativeYrxMatch>((void*)matchPtr);
+            current.Target.Add(
+                new YaraXPatternMatch
+                {
+                    Offset = checked((long)native.Offset),
+                    Length = checked((long)native.Length),
+                    XorKey = native.XorKey,
+                });
+        }
+        catch (Exception ex)
+        {
+            current.Boundary.Capture(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnRuleInfo(
+        nint rulePtr,
+        nint userData)
+    {
+        if (!RuleInfoSlot.TryGetCurrent(out var current)
+            || current is null
+            || current.Boundary.HasException
+            || rulePtr == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            current.Target.Add(ExtractRuleInfo(current.Api, rulePtr));
+        }
+        catch (Exception ex)
+        {
+            current.Boundary.Capture(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnImport(
+        nint moduleNamePtr,
+        nint userData)
+    {
+        if (!ImportSlot.TryGetCurrent(out var current)
+            || current is null
+            || current.Boundary.HasException
+            || moduleNamePtr == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            var name = NativeUtf8View.FromTrustedNullTerminated(moduleNamePtr)
+                .ToStringOrNull(throwOnInvalidBytes: false);
+            if (name is not null)
+            {
+                current.Target.Add(name);
+            }
+        }
+        catch (Exception ex)
+        {
+            current.Boundary.Capture(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnSlowestRule(
+        nint nsPtr,
+        nint rulePtr,
+        double patternTime,
+        double conditionTime,
+        nint userData)
+    {
+        if (!SlowestRulesSlot.TryGetCurrent(out var current)
+            || current is null
+            || current.Boundary.HasException)
+        {
+            return;
+        }
+
+        try
+        {
+            current.Target.Add(
+                new YaraXRuleProfilingInfo
+                {
+                    Namespace = NativeUtf8View.FromTrustedNullTerminated(nsPtr)
+                        .ToManagedString(throwOnInvalidBytes: false),
+                    RuleName = NativeUtf8View.FromTrustedNullTerminated(rulePtr)
+                        .ToManagedString(throwOnInvalidBytes: false),
+                    PatternMatchingSeconds = patternTime,
+                    ConditionExecutionSeconds = conditionTime,
+                });
+        }
+        catch (Exception ex)
+        {
+            current.Boundary.Capture(ex);
+        }
+    }
 
     private static string ReadPatternIdentifier(
         YaraXNativeApi api,
@@ -342,9 +500,8 @@ internal static class YaraXCallbackMarshal
 
     private static YaraXMetadataEntry ConvertMetadata(NativeYrxMetadata native)
     {
-        var identifier = native.IdentifierPtr == nint.Zero
-            ? string.Empty
-            : Marshal.PtrToStringUTF8(native.IdentifierPtr) ?? string.Empty;
+        var identifier = NativeUtf8View.FromTrustedNullTerminated(native.IdentifierPtr)
+            .ToManagedString(throwOnInvalidBytes: false);
 
         return native.ValueType switch
         {
@@ -370,9 +527,8 @@ internal static class YaraXCallbackMarshal
             {
                 Identifier = identifier,
                 ValueType = YaraXMetadataType.String,
-                StringValue = native.Value.StringPtr == nint.Zero
-                    ? string.Empty
-                    : Marshal.PtrToStringUTF8(native.Value.StringPtr) ?? string.Empty,
+                StringValue = NativeUtf8View.FromTrustedNullTerminated(native.Value.StringPtr)
+                    .ToManagedString(throwOnInvalidBytes: false),
             },
             YaraXMetadataType.Bytes => new YaraXMetadataEntry
             {
@@ -388,26 +544,5 @@ internal static class YaraXCallbackMarshal
                 ValueType = native.ValueType,
             },
         };
-    }
-
-    internal sealed class CallbackState<TTarget>(
-        YaraXNativeApi api,
-        TTarget target)
-    {
-        public YaraXNativeApi Api { get; } = api;
-
-        public TTarget Target { get; } = target;
-
-        public ExceptionDispatchInfo? CapturedException { get; private set; }
-
-        public void CaptureException(Exception exception)
-        {
-            CapturedException ??= ExceptionDispatchInfo.Capture(exception);
-        }
-
-        public void ThrowIfFaulted()
-        {
-            CapturedException?.Throw();
-        }
     }
 }

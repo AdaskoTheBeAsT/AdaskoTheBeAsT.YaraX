@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using AdaskoTheBeAsT.Interop.Execution;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Interop;
 using AdaskoTheBeAsT.YaraX.WebApi.IntegrationTest.Support;
@@ -498,12 +499,14 @@ public sealed class YaraXWebApiSecurityAndHardeningTests
         enabledHost.Services.GetRequiredService<MeterProvider>().ForceFlush();
 
         exportedActivities.Should().Contain(a => a.OperationName == "yarax.scan.stream");
+        exportedActivities.Should().Contain(a => a.Source.Name == ExecutionDiagnosticNames.SourceName);
         exportedActivities.Where(HasHealthLiveTag).Should().BeEmpty();
         exportedActivities.Where(HasSmokeMarkerTag).Should().BeEmpty();
 
         exportedMetrics.Should().Contain(m => m.Name == "yarax.scans.total");
         exportedMetrics.Should().Contain(m => m.Name == "yarax.scan.duration");
         exportedMetrics.Should().Contain(m => m.Name == "yarax.scan.bytes");
+        exportedMetrics.Should().Contain(m => m.Name == ExecutionDiagnosticNames.MetricOperations);
     }
 
     private static bool HasHealthLiveTag(Activity activity) =>

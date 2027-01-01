@@ -85,11 +85,11 @@ following MIT-licensed managed assemblies:
   Copyright (c) .NET Foundation and Contributors
   Copyright (c) Microsoft Corporation. All rights reserved.
 
-- AdaskoTheBeAsT.Interop.Execution 3.1.0
-- AdaskoTheBeAsT.Interop.Execution.DependencyInjection 3.1.0
-- AdaskoTheBeAsT.Interop.Execution.Hosting 3.1.0
-- AdaskoTheBeAsT.Interop.Threading 5.0.0
-- AdaskoTheBeAsT.Interop.Unmanaged 5.1.0
+- AdaskoTheBeAsT.Interop.Execution 6.0.0
+- AdaskoTheBeAsT.Interop.Execution.DependencyInjection 6.0.0
+- AdaskoTheBeAsT.Interop.Execution.Hosting 6.0.0
+- AdaskoTheBeAsT.Interop.Threading 6.0.0
+- AdaskoTheBeAsT.Interop.Unmanaged 6.0.0
   https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.Interop
   Copyright (c) 2026 Adam Pluciński
 

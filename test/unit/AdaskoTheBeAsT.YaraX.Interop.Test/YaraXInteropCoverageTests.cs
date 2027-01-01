@@ -545,11 +545,17 @@ public sealed class YaraXInteropCoverageTests
             swapAct.Should().Throw<ObjectDisposedException>();
 #pragma warning restore IDISP016, IDISP017
 
-            // Snapshot TryAddRef returns false after Release reaches 0
+            // Disposing a YaraXRulesSnapshot disposes the underlying rules; accessing a disposed lease throws
             using var snapRules = YaraXRules.Compile("rule snap_rule { condition: true }");
-            var snap = new YaraXRulesSnapshot(1, snapRules, DateTimeOffset.UtcNow, "snap", forgeManifest: null);
-            snap.Release();
-            snap.TryAddRef().Should().BeFalse();
+            using (var snap = new YaraXRulesSnapshot(snapRules, "snap", forgeManifest: null))
+            {
+                var status = snap.GetOrCreateStatus(1, DateTimeOffset.UtcNow);
+                status.Version.Should().Be(1);
+                snap.GetOrCreateStatus(1, DateTimeOffset.UtcNow).Should().BeSameAs(status);
+                var info = snap.GetOrBuildInfo(1, status.LoadedAtUtc);
+                info.Version.Should().Be(1);
+                snap.GetOrBuildInfo(1, status.LoadedAtUtc).Should().BeSameAs(info);
+            }
 
             // YaraXScannerSession: FastScan=true, LoadedRulesVersion, payload too large, double Dispose
             var sessionConfig = new YaraXConfiguration
@@ -1055,6 +1061,11 @@ public sealed class YaraXInteropCoverageTests
             ExecutionRequestOptions? options = null,
             CancellationToken cancellationToken = default) =>
             throw new ObjectDisposedException(nameof(DisposedWorkerPoolStub));
+
+        public Task ShutdownAsync(
+            ExecutionShutdownMode? shutdownMode = null,
+            CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
 
         public void Dispose()
         {

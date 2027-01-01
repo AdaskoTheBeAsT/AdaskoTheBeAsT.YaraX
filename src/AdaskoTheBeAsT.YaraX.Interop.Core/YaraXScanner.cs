@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.CompilerServices;
-using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using AdaskoTheBeAsT.Interop.Unmanaged;
 using AdaskoTheBeAsT.YaraX.Contracts;
@@ -34,7 +33,8 @@ public sealed class YaraXScanner : IDisposable
     private readonly YaraXNativeApi _api;
     private readonly YaraXScannerHandle _handle;
     private readonly bool _useNativeExecutionGuard;
-    private readonly List<PinnedModuleData> _pendingModuleData = [];
+    private readonly List<YaraXModuleDataBuffer> _pendingModuleData = [];
+    private readonly NativeCallbackExceptionBoundary _callbackBoundary = new();
 
     private DelegatePin? _consoleCallbackPin;
     private ulong _timeoutSeconds = DefaultScanTimeoutSeconds;
@@ -46,7 +46,6 @@ public sealed class YaraXScanner : IDisposable
     private YaraXScanOptions? _resultOptions;
     private YaraXRuleMatchCallback? _matchCallback;
     private List<YaraXRuleMatch>? _matches;
-    private ExceptionDispatchInfo? _callbackException;
 
     internal YaraXScanner(
         YaraXNativeApi api,
@@ -55,23 +54,8 @@ public sealed class YaraXScanner : IDisposable
     {
         _api = api;
         _useNativeExecutionGuard = useNativeExecutionGuard && OperatingSystem.IsWindows();
-        using var guard = NativeExecutionGuard.EnterScope();
-        var result = _api.ScannerCreate(rulesHandle.RawHandle, out var scannerPtr);
-        _api.ThrowIfFailed(result, "yrx_scanner_create");
-        if (scannerPtr == nint.Zero)
-        {
-            throw new YaraXException(YaraXResultCode.InvalidArgument, "yrx_scanner_create returned a null handle.");
-        }
-
-        try
-        {
-            _handle = new YaraXScannerHandle(_api, rulesHandle, scannerPtr);
-        }
-        catch
-        {
-            _api.ScannerDestroy(scannerPtr);
-            throw;
-        }
+        using var guard = NativeExecutionGuard.EnterFrame();
+        _handle = YaraXScannerHandle.Create(_api, rulesHandle);
 
         try
         {
@@ -100,7 +84,7 @@ public sealed class YaraXScanner : IDisposable
 
         var seconds = checked((ulong)Math.Max(1, Math.Ceiling(timeout.TotalSeconds)));
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerSetTimeout(_handle.RawHandle, seconds);
         _api.ThrowIfFailed(result, "yrx_scanner_set_timeout");
         _timeoutSeconds = seconds;
@@ -111,7 +95,7 @@ public sealed class YaraXScanner : IDisposable
     {
         ThrowIfUnavailable();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerFastScan(_handle.RawHandle, enabled);
         _api.ThrowIfFailed(result, "yrx_scanner_fast_scan");
         _fastScan = enabled;
@@ -123,7 +107,7 @@ public sealed class YaraXScanner : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxMatches);
         ThrowIfUnavailable();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerMaxMatchesPerPattern(_handle.RawHandle, (nuint)maxMatches);
         _api.ThrowIfFailed(result, "yrx_scanner_max_matches_per_pattern");
         _maxMatchesPerPattern = maxMatches;
@@ -140,7 +124,7 @@ public sealed class YaraXScanner : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(value, nameof(value));
         ThrowIfUnavailable();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerSetGlobalStr(_handle.RawHandle, identifier, value);
         _api.ThrowIfFailed(result, "yrx_scanner_set_global_str");
         return this;
@@ -154,7 +138,7 @@ public sealed class YaraXScanner : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(identifier, nameof(identifier));
         ThrowIfUnavailable();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerSetGlobalBool(_handle.RawHandle, identifier, value);
         _api.ThrowIfFailed(result, "yrx_scanner_set_global_bool");
         return this;
@@ -168,7 +152,7 @@ public sealed class YaraXScanner : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(identifier, nameof(identifier));
         ThrowIfUnavailable();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerSetGlobalInt(_handle.RawHandle, identifier, value);
         _api.ThrowIfFailed(result, "yrx_scanner_set_global_int");
         return this;
@@ -188,7 +172,7 @@ public sealed class YaraXScanner : IDisposable
 
         ThrowIfUnavailable();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerSetGlobalFloat(_handle.RawHandle, identifier, value);
         _api.ThrowIfFailed(result, "yrx_scanner_set_global_float");
         return this;
@@ -204,7 +188,7 @@ public sealed class YaraXScanner : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(jsonValue, nameof(jsonValue));
         ThrowIfUnavailable();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerSetGlobalJson(_handle.RawHandle, identifier, jsonValue);
         _api.ThrowIfFailed(result, "yrx_scanner_set_global_json");
         return this;
@@ -223,7 +207,7 @@ public sealed class YaraXScanner : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(moduleName, nameof(moduleName));
         ThrowIfUnavailable();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         fixed (byte* dataPtr = protobufData)
         {
             var ptr = protobufData.IsEmpty ? nint.Zero : (nint)dataPtr;
@@ -246,10 +230,10 @@ public sealed class YaraXScanner : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(moduleName, nameof(moduleName));
         ThrowIfUnavailable();
 
-        var pinned = PinnedModuleData.Allocate(moduleName, data);
+        var pinned = YaraXModuleDataBuffer.Allocate(moduleName, data);
         try
         {
-            using var guard = NativeExecutionGuard.EnterScope();
+            using var guard = NativeExecutionGuard.EnterFrame();
             var result = _api.ScannerSetModuleData(
                 _handle.RawHandle,
                 pinned.NamePtr,
@@ -280,7 +264,8 @@ public sealed class YaraXScanner : IDisposable
 
             try
             {
-                var message = Marshal.PtrToStringUTF8(messagePtr);
+                var message = NativeUtf8View.FromTrustedNullTerminated(messagePtr)
+                    .ToStringOrNull(throwOnInvalidBytes: false);
                 if (message is not null)
                 {
                     callback(message);
@@ -296,7 +281,7 @@ public sealed class YaraXScanner : IDisposable
         var pin = UnmanagedLibrary.PinDelegate(nativeCallback);
         try
         {
-            using var guard = NativeExecutionGuard.EnterScope();
+            using var guard = NativeExecutionGuard.EnterFrame();
             var result = _api.ScannerOnConsoleLog(_handle.RawHandle, pin.Ptr);
             _api.ThrowIfFailed(result, "yrx_scanner_on_console_log");
         }
@@ -436,7 +421,7 @@ public sealed class YaraXScanner : IDisposable
     public void ClearProfilingData()
     {
         ThrowIfUnavailable();
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerClearProfilingData(_handle.RawHandle);
         _api.ThrowIfFailed(result, "yrx_scanner_clear_profiling_data");
     }
@@ -444,7 +429,7 @@ public sealed class YaraXScanner : IDisposable
     public bool TryClearProfilingData()
     {
         ThrowIfUnavailable();
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.ScannerClearProfilingData(_handle.RawHandle);
         if (result == YaraXResultCode.NotSupported)
         {
@@ -523,7 +508,7 @@ public sealed class YaraXScanner : IDisposable
         var scanner = _activeScanner;
         if (scanner is null
             || rulePtr == nint.Zero
-            || scanner._callbackException is not null)
+            || scanner._callbackBoundary.HasException)
         {
             return;
         }
@@ -542,7 +527,7 @@ public sealed class YaraXScanner : IDisposable
         }
         catch (Exception ex)
         {
-            scanner._callbackException = ExceptionDispatchInfo.Capture(ex);
+            scanner._callbackBoundary.Capture(ex);
         }
     }
 
@@ -585,10 +570,6 @@ public sealed class YaraXScanner : IDisposable
         }
     }
 
-    [SuppressMessage(
-        "Major Code Smell",
-        "S2696:Instance members should not write to static fields",
-        Justification = "The thread-local scanner is installed and restored for the native callback.")]
     private bool ScanCore(
         ReadOnlySpan<byte> data,
         string? fullPath,
@@ -603,7 +584,38 @@ public sealed class YaraXScanner : IDisposable
             ValidateScanOptions(options);
         }
 
-        using var guard = _useNativeExecutionGuard ? NativeExecutionGuard.EnterScope() : null;
+        return _useNativeExecutionGuard
+            ? ScanCoreGuarded(data, fullPath, options, collectMatches, callback, out matches)
+            : ScanCoreUnguarded(data, fullPath, options, collectMatches, callback, out matches);
+    }
+
+    // Keep NativeExecutionFrame out of the unguarded stack frame so RyuJIT does not emit
+    // 256-bit YMM zero-init before an indirect native call into legacy SSE code.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool ScanCoreGuarded(
+        ReadOnlySpan<byte> data,
+        string? fullPath,
+        YaraXScanOptions? options,
+        bool collectMatches,
+        YaraXRuleMatchCallback? callback,
+        out IReadOnlyList<YaraXRuleMatch> matches)
+    {
+        using var guard = NativeExecutionGuard.EnterFrame();
+        return ScanCoreUnguarded(data, fullPath, options, collectMatches, callback, out matches);
+    }
+
+    [SuppressMessage(
+        "Major Code Smell",
+        "S2696:Instance members should not write to static fields",
+        Justification = "The thread-local scanner is installed and restored for the native callback.")]
+    private bool ScanCoreUnguarded(
+        ReadOnlySpan<byte> data,
+        string? fullPath,
+        YaraXScanOptions? options,
+        bool collectMatches,
+        YaraXRuleMatchCallback? callback,
+        out IReadOnlyList<YaraXRuleMatch> matches)
+    {
         var previousScanner = _activeScanner;
         var overrides = TemporaryOverrides.None;
         var scanInvoked = false;
@@ -623,7 +635,7 @@ public sealed class YaraXScanner : IDisposable
             var result = fullPath is null
                 ? ScanBuffer(data)
                 : _api.ScannerScanFile(_handle.RawHandle, fullPath);
-            _callbackException?.Throw();
+            _callbackBoundary.ThrowIfFaulted();
             if (result != YaraXResultCode.Success)
             {
                 _api.ThrowIfFailed(result, fullPath is null ? "yrx_scanner_scan" : "yrx_scanner_scan_file");
@@ -639,7 +651,7 @@ public sealed class YaraXScanner : IDisposable
             _resultOptions = null;
             _matchCallback = null;
             _matches = null;
-            _callbackException = null;
+            _callbackBoundary.Reset();
             if (scanInvoked)
             {
                 ReleasePendingModuleData();
@@ -665,57 +677,8 @@ public sealed class YaraXScanner : IDisposable
         int count,
         out IReadOnlyList<YaraXRuleProfilingInfo> rules)
     {
-        using var guard = NativeExecutionGuard.EnterScope();
-        var state = new YaraXCallbackMarshal.CallbackState<List<YaraXRuleProfilingInfo>>(_api, []);
-        YrxSlowestRulesCallback callback = static (
-            nsPtr,
-            rulePtr,
-            patternTime,
-            conditionTime,
-            userData) =>
-        {
-            var current = YaraXCallbackMarshal
-                .FromUserData<YaraXCallbackMarshal.CallbackState<List<YaraXRuleProfilingInfo>>>(userData);
-            if (current.CapturedException is not null)
-            {
-                return;
-            }
-
-            try
-            {
-                current.Target.Add(
-                    new YaraXRuleProfilingInfo
-                    {
-                        Namespace = nsPtr == nint.Zero ? string.Empty : Marshal.PtrToStringUTF8(nsPtr) ?? string.Empty,
-                        RuleName =
-                            rulePtr == nint.Zero ? string.Empty : Marshal.PtrToStringUTF8(rulePtr) ?? string.Empty,
-                        PatternMatchingSeconds = patternTime,
-                        ConditionExecutionSeconds = conditionTime,
-                    });
-            }
-            catch (Exception ex)
-            {
-                current.CaptureException(ex);
-            }
-        };
-
-        using var pin = UnmanagedLibrary.PinDelegate(callback);
-        var gcHandle = GCHandle.Alloc(state);
-        try
-        {
-            var result = _api.ScannerIterSlowestRules(
-                _handle.RawHandle,
-                (nuint)count,
-                pin.Ptr,
-                GCHandle.ToIntPtr(gcHandle));
-            state.ThrowIfFaulted();
-            rules = state.Target;
-            return result;
-        }
-        finally
-        {
-            gcHandle.Free();
-        }
+        using var guard = NativeExecutionGuard.EnterFrame();
+        return YaraXCallbackMarshal.TryReadSlowestRules(_api, _handle.RawHandle, count, out rules);
     }
 
     private void ApplyTemporaryOverrides(
@@ -783,79 +746,6 @@ public sealed class YaraXScanner : IDisposable
         if (_scanning)
         {
             throw new InvalidOperationException("The scanner is already executing a scan.");
-        }
-    }
-
-    private sealed class PinnedModuleData : IDisposable
-    {
-        private nint _namePtr;
-        private nint _dataPtr;
-
-        private PinnedModuleData(
-            nint namePtr,
-            nint dataPtr,
-            int dataLength)
-        {
-            _namePtr = namePtr;
-            _dataPtr = dataPtr;
-            DataLength = dataLength;
-        }
-
-        public nint NamePtr => _namePtr;
-
-        public nint DataPtr => _dataPtr;
-
-        public int DataLength { get; }
-
-        [SuppressMessage(
-            "Security",
-            "S6640:Make sure that using \"unsafe\" is safe here",
-            Justification = "Copies managed module data span into an explicitly length-allocated unmanaged buffer.")]
-        public static unsafe PinnedModuleData Allocate(
-            string moduleName,
-            ReadOnlySpan<byte> data)
-        {
-            var namePtr = Marshal.StringToCoTaskMemUTF8(moduleName);
-            var dataPtr = nint.Zero;
-            try
-            {
-                if (!data.IsEmpty)
-                {
-                    dataPtr = Marshal.AllocHGlobal(data.Length);
-                    data.CopyTo(new Span<byte>((void*)dataPtr, data.Length));
-                }
-
-                return new PinnedModuleData(namePtr, dataPtr, data.Length);
-            }
-            catch
-            {
-                if (dataPtr != nint.Zero)
-                {
-                    Marshal.FreeHGlobal(dataPtr);
-                }
-
-                if (namePtr != nint.Zero)
-                {
-                    Marshal.FreeCoTaskMem(namePtr);
-                }
-
-                throw;
-            }
-        }
-
-        public void Dispose()
-        {
-            if (_dataPtr != nint.Zero)
-            {
-                Marshal.FreeHGlobal(_dataPtr);
-                _dataPtr = nint.Zero;
-            }
-
-            if (_namePtr != nint.Zero)
-            {
-                Marshal.FreeCoTaskMem(_namePtr);
-                _namePtr = nint.Zero;
-            }
         }
     }
 }

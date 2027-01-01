@@ -1,50 +1,12 @@
 using System.Runtime.InteropServices;
 using AdaskoTheBeAsT.YaraX.Contracts;
 
-#pragma warning disable MA0048 // Native YARA-X C API callback delegates and ABI structs are intentionally grouped in one interop file.
+#pragma warning disable MA0048 // Native YARA-X C API callback delegate and ABI structs are intentionally grouped in one interop file.
 
 namespace AdaskoTheBeAsT.YaraX.Interop.Native;
 
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-internal delegate void YrxMatchCallback(
-    nint match,
-    nint userData);
-
-[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-internal delegate void YrxMetadataCallback(
-    nint metadata,
-    nint userData);
-
-[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-internal delegate void YrxPatternCallback(
-    nint pattern,
-    nint userData);
-
-[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-internal delegate void YrxTagCallback(
-    nint tag,
-    nint userData);
-
-[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-internal delegate void YrxRuleCallback(
-    nint rule,
-    nint userData);
-
-[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-internal delegate void YrxImportCallback(
-    nint moduleName,
-    nint userData);
-
-[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 internal delegate void YrxConsoleCallback(nint message);
-
-[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-internal delegate void YrxSlowestRulesCallback(
-    nint @namespace,
-    nint rule,
-    double patternMatchingTime,
-    double conditionExecTime,
-    nint userData);
 
 [StructLayout(LayoutKind.Sequential)]
 internal readonly struct NativeYrxBuffer
