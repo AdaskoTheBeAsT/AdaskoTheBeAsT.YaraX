@@ -11,7 +11,7 @@
 
 > Built on `AdaskoTheBeAsT.Interop.*` for rock-solid native lifetime management, thread-affine scanning workers, and AOT-friendly contracts. Zero sibling repository dependencies — for multi-engine orchestration (YARA-X + ClamAV), cloud storage reference scanning, and KEDA-ready async broker workers, see **[AdaskoTheBeAsT.FileScan](https://github.com/AdaskoTheBeAsT/AdaskoTheBeAsT.FileScan)**.
 
-[⚡ Quick Start](#-60-second-quick-start) · [✨ Key Features](#-key-features) · [🧩 Projects](#-projects) · [🔄 How Hot Reload Works](#-how-hot-reload-works) · [📡 Web API](#-http-api-reference) · [🐳 Docker](#-docker-containers-linux--windows) · [⚙️ Configuration](#%EF%B8%8F-configuration-reference) · [🔌 HTTP & gRPC Clients](#-typed-http--grpc-clients--iuploadscanner-integration) · [🚀 Migrating from v1.x to v2.0.0](#-migrating-from-v1x-to-v200) · [🏛️ Architecture & ADRs](#-architecture--adrs) · [📄 License](#-license)
+[⚡ Quick Start](#-60-second-quick-start) · [✨ Key Features](#-key-features) · [🧩 Projects](#-projects) · [🔄 How Hot Reload Works](#-how-hot-reload-works) · [📡 Web API](#-http-api-reference) · [🐳 Docker](#-docker-containers-linux--windows) · [⚙️ Configuration](#%EF%B8%8F-configuration-reference) · [🔌 HTTP & gRPC Clients](#-typed-http--grpc-clients--iuploadscanner-integration) · [🆕 Changes in v3.0.0](#-changes-in-v300) · [🚀 Migrating from v1.x to v2.0.0](#-migrating-from-v1x-to-v200) · [🏛️ Architecture & ADRs](#-architecture--adrs) · [📄 License](#-license)
 
 ---
 
@@ -439,7 +439,7 @@ For in-process callers using a reusable `YaraXScanner`, `IsMatch` and `IsMatchFi
 | `Grpc:MaxReceiveMessageSizeBytes` | `null` | Overrides max incoming gRPC message size (defaults to `min(MaxInMemoryScanBytes, MaxFileBytes) + 64 KiB`). |
 | `Grpc:MaxSendMessageSizeBytes` | `16777216` | Maximum outbound gRPC response message size (16 MiB). |
 
-> 📊 **Optional OpenTelemetry:** Tracing, metrics (`yarax.scans.total`, `yarax.scan.duration`, `yarax.scan.bytes`, `yarax.spool.*`), and log export are disabled by default (`OpenTelemetry:Enabled=false`). Enable with `OpenTelemetry:Enabled=true` and configure `OpenTelemetry:OtlpEndpoint` and/or `OpenTelemetry:AzureMonitorConnectionString`.
+> 📊 **Optional OpenTelemetry:** Tracing (`AdaskoTheBeAsT.YaraX` + `AdaskoTheBeAsT.Interop.Execution` worker-pool spans), metrics (`yarax.scans.total`, `yarax.scan.duration`, `yarax.scan.bytes`, `yarax.spool.*`, and `ExecutionDiagnosticNames.SourceName` worker-pool counters), and log export are disabled by default (`OpenTelemetry:Enabled=false`). Enable with `OpenTelemetry:Enabled=true` and configure `OpenTelemetry:OtlpEndpoint` and/or `OpenTelemetry:AzureMonitorConnectionString`.
 
 ---
 
@@ -518,6 +518,50 @@ public sealed class YaraXUploadScanner(IYaraXScannerService scanner) : IUploadSc
     }
 }
 ```
+
+---
+
+## 🆕 Changes in v3.0.0
+
+**v3.0.0** upgrades the underlying **`AdaskoTheBeAsT.Interop.*`** foundation to **`6.0.0`** and adopts the new v6 interop primitives across `AdaskoTheBeAsT.YaraX.Interop.Core` and `AdaskoTheBeAsT.YaraX.WebApi`.
+
+- **No breaking changes to `AdaskoTheBeAsT.YaraX.*` surfaces:** public C# APIs, REST endpoints, gRPC contracts, and configuration schemas remain unchanged from `v2.0.0`.
+- **Why v3.0.0 is a major version bump:** `AdaskoTheBeAsT.YaraX.Interop.Core` (and therefore `AdaskoTheBeAsT.YaraX.Interop` and `AdaskoTheBeAsT.YaraX.WebApi`) now depend transitively on **`AdaskoTheBeAsT.Interop.* 6.0.0`**. Solutions that also reference `AdaskoTheBeAsT.Interop.*` directly or through other packages must align those references to `6.0.0+`.
+- **Native packages unchanged:** `AdaskoTheBeAsT.YaraX.Native` and `AdaskoTheBeAsT.YaraX.Native.<rid>` continue to be versioned independently to match upstream VirusTotal YARA-X (`1.25.0`).
+
+### 1. Upgraded `AdaskoTheBeAsT.Interop` Dependencies
+
+| Package | v2.0.0 | v3.0.0 | Project |
+| --- | --- | --- | --- |
+| `AdaskoTheBeAsT.Interop.Execution` | `3.1.0` | `6.0.0` | `Interop.Core` |
+| `AdaskoTheBeAsT.Interop.Execution.Hosting` | `3.1.0` | `6.0.0` | `Interop.Core` |
+| `AdaskoTheBeAsT.Interop.Threading` | `5.0.0` | `6.0.0` | `Interop.Core` |
+| `AdaskoTheBeAsT.Interop.Unmanaged` | `5.1.0` | `6.0.0` | `Interop.Core` |
+| `AdaskoTheBeAsT.Interop.Unmanaged.Generators` *(build-time only, `PrivateAssets="all"`)* | — | `6.0.0` | `Interop.Core` |
+| `AdaskoTheBeAsT.Interop.Execution.AspNetCore` | `3.1.0` | `6.0.0` | `WebApi` |
+
+### 2. Adopted `AdaskoTheBeAsT.Interop` v6 Native Interop & Runtime Primitives
+
+- **Source-generated `[NativeApi]` bindings (`YaraXNativeApi`):** Replaced hand-written `UnmanagedLibrary.GetRequiredUnmanagedFunction` delegate lookups across the YARA-X C API with `[NativeApi(CallingConvention.Cdecl)]` / `[NativeExport]` source generation (`AdaskoTheBeAsT.Interop.Unmanaged.Generators`) for direct function-pointer invocation and better AOT compatibility.
+- **Zero-allocation unmanaged callbacks (`YaraXCallbackMarshal`, `YaraXBlockScanner`):** Replaced per-call `GCHandle` allocations and pinned managed delegates with `[UnmanagedCallersOnly]` Cdecl function pointers backed by `NativeCallbackStateSlot<T>`, `NativeCallbackStatePool<T>`, and `NativeCallbackExceptionBoundary`.
+- **Stack-based native execution frames (`YaraXCompiler`, `YaraXRules`, `YaraXScanner`, `YaraXBlockScanner`):** Switched from `NativeExecutionGuard.EnterScope()` to zero-allocation `NativeExecutionGuard.EnterFrame()`, with dedicated guarded/unguarded scan fast paths in `YaraXScanner`.
+- **Hardened handle & native buffer lifetimes:**
+  - `YaraXScannerHandle` now derives from `DependentSafeHandle` for atomic parent/child lifetime tracking against `YaraXRulesHandle`.
+  - Scanner module data now uses `YaraXModuleDataBuffer` backed by `UnmanagedScratchBuffer` and `NativeUtf8Input.AllocateNullTerminated`.
+  - Native UTF-8 slicing and null-character validation delegate to `NativeUtf8View` and `NativeUtf8Input.ValidateNoEmbeddedNull`.
+- **Shared native library path resolution (`YaraXNativeLibrary`):** Consolidated platform filename formatting, RID/musl detection, probe-directory lookup, and load-and-bind handling onto `NativeLibraryPathResolver` and `UnmanagedLibrary.LoadAndBind`.
+- **Shared versioned hot-reload provider (`YaraXRulesProvider`, `YaraXRulesLease`):** Replaced custom reference-counted snapshot locking with `VersionedResourceProvider<T>` and `VersionedResourceLease<T>` while preserving lock-free version checks, zero-downtime swaps, and the existing `IYaraXRulesProvider` / `RulesReloaded` contract.
+
+### 3. Observability & Build / Tooling Updates
+
+- **Worker-pool OpenTelemetry instrumentation (`WebApi`):** `OpenTelemetryExtensions` now registers `ExecutionDiagnosticNames.SourceName` as both an `ActivitySource` and a `Meter`, automatically exporting `AdaskoTheBeAsT.Interop.Execution` worker-pool traces and metrics alongside `YaraXTelemetry` when `OpenTelemetry:Enabled=true`.
+- **Notices, analyzers, and test tooling:** Updated `THIRD-PARTY-NOTICES.txt` for `AdaskoTheBeAsT.Interop.* 6.0.0`, updated build-time Roslyn analyzers (`Meziantou.Analyzer` `3.0.367`, `Microsoft.CodeAnalysis.NetAnalyzers` `11.0.101`, `Microsoft.VisualStudio.Threading.Analyzers` `18.13.4`, `Roslynator.*` `5.1.1`, `SonarAnalyzer.CSharp` `10.38.0.16364`) and test packages (`Microsoft.NET.Test.Sdk` `18.13.0`, `xunit.v3` `4.0.4`, `xunit.analyzers` `2.4.0`, `xunit.runner.visualstudio` `4.0.2`), and resolved all SonarCloud Roslyn and ReSharper InspectCode findings.
+
+### 4. Upgrading from v2.x to v3.0.0
+
+1. Bump `AdaskoTheBeAsT.YaraX.*` packages (`Interop`, `Interop.Core`, `Contracts`, `Client.Http`, `Client.Grpc`, `RuleSync`) to `3.0.0` (keep `AdaskoTheBeAsT.YaraX.Native*` at `1.25.0+`).
+2. If your solution also references `AdaskoTheBeAsT.Interop.*` directly or via other libraries, update those references to `6.0.0+`.
+3. Rebuild and run your test suite — no `AdaskoTheBeAsT.YaraX.*` code or configuration changes are required.
 
 ---
 
