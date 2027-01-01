@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using AdaskoTheBeAsT.Interop.Execution;
 using AdaskoTheBeAsT.YaraX.Interop;
 using AdaskoTheBeAsT.YaraX.WebApi.Options;
 using AdaskoTheBeAsT.YaraX.WebApi.Security;
@@ -159,6 +160,7 @@ internal static class OpenTelemetryExtensions
             tracing
                 .SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(samplingRatio)))
                 .AddSource(YaraXTelemetry.ActivitySourceName)
+                .AddSource(ExecutionDiagnosticNames.SourceName)
                 .AddAspNetCoreInstrumentation(options =>
                 {
                     options.RecordException = true;
@@ -187,6 +189,7 @@ internal static class OpenTelemetryExtensions
         {
             metrics
                 .AddMeter(YaraXTelemetry.MeterName)
+                .AddMeter(ExecutionDiagnosticNames.SourceName)
                 .AddAspNetCoreInstrumentation();
 
             if (settings.EnableHttpClientInstrumentation)

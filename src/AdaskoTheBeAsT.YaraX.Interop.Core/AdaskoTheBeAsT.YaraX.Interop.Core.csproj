@@ -15,10 +15,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution" Version="3.1.0" />
-    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution.Hosting" Version="3.1.0" />
-    <PackageReference Include="AdaskoTheBeAsT.Interop.Threading" Version="5.0.0" />
-    <PackageReference Include="AdaskoTheBeAsT.Interop.Unmanaged" Version="5.1.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution" Version="6.0.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Execution.Hosting" Version="6.0.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Threading" Version="6.0.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Unmanaged" Version="6.0.0" />
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Unmanaged.Generators" Version="6.0.0" PrivateAssets="all"
+                      ExcludeAssets="runtime" />
   </ItemGroup>
 
   <ItemGroup>

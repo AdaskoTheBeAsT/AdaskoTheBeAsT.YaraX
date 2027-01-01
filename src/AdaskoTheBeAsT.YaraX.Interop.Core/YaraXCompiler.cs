@@ -21,7 +21,7 @@ public sealed class YaraXCompiler : IDisposable
         string? libraryPath = null)
     {
         _api = YaraXNativeLibrary.GetApi(libraryPath);
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerCreate((uint)flags, out var ptr);
         _api.ThrowIfFailed(result, "yrx_compiler_create");
         if (ptr == nint.Zero)
@@ -45,7 +45,7 @@ public sealed class YaraXCompiler : IDisposable
 
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = origin is null
             ? _api.CompilerAddSource(_handle.RawHandle, source)
             : _api.CompilerAddSourceWithOrigin(_handle.RawHandle, source, origin);
@@ -125,7 +125,7 @@ public sealed class YaraXCompiler : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(directoryPath, nameof(directoryPath));
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerAddIncludeDir(_handle.RawHandle, directoryPath);
         _api.ThrowIfFailed(result, "yrx_compiler_add_include_dir");
         return this;
@@ -137,7 +137,7 @@ public sealed class YaraXCompiler : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(moduleName, nameof(moduleName));
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerIgnoreModule(_handle.RawHandle, moduleName);
         _api.ThrowIfFailed(result, "yrx_compiler_ignore_module");
         return this;
@@ -156,7 +156,7 @@ public sealed class YaraXCompiler : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(errorMessage, nameof(errorMessage));
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerBanModule(_handle.RawHandle, moduleName, errorTitle, errorMessage);
         _api.ThrowIfFailed(result, "yrx_compiler_ban_module");
         return this;
@@ -167,7 +167,7 @@ public sealed class YaraXCompiler : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(maxWarnings);
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerMaxWarnings(_handle.RawHandle, (nuint)maxWarnings);
         _api.ThrowIfFailed(result, "yrx_compiler_max_warnings");
         return this;
@@ -179,7 +179,7 @@ public sealed class YaraXCompiler : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(feature, nameof(feature));
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerEnableFeature(_handle.RawHandle, feature);
         _api.ThrowIfFailed(result, "yrx_compiler_enable_feature");
         return this;
@@ -191,7 +191,7 @@ public sealed class YaraXCompiler : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(@namespace, nameof(@namespace));
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerNewNamespace(_handle.RawHandle, @namespace);
         _api.ThrowIfFailed(result, "yrx_compiler_new_namespace");
         return this;
@@ -207,7 +207,7 @@ public sealed class YaraXCompiler : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(value, nameof(value));
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerDefineGlobalStr(_handle.RawHandle, identifier, value);
         _api.ThrowIfFailed(result, "yrx_compiler_define_global_str");
         return this;
@@ -221,7 +221,7 @@ public sealed class YaraXCompiler : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(identifier, nameof(identifier));
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerDefineGlobalBool(_handle.RawHandle, identifier, value);
         _api.ThrowIfFailed(result, "yrx_compiler_define_global_bool");
         return this;
@@ -235,7 +235,7 @@ public sealed class YaraXCompiler : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(identifier, nameof(identifier));
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerDefineGlobalInt(_handle.RawHandle, identifier, value);
         _api.ThrowIfFailed(result, "yrx_compiler_define_global_int");
         return this;
@@ -255,7 +255,7 @@ public sealed class YaraXCompiler : IDisposable
 
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerDefineGlobalFloat(_handle.RawHandle, identifier, value);
         _api.ThrowIfFailed(result, "yrx_compiler_define_global_float");
         return this;
@@ -271,7 +271,7 @@ public sealed class YaraXCompiler : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(jsonValue, nameof(jsonValue));
         ThrowIfDisposed();
 
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerDefineGlobalJson(_handle.RawHandle, identifier, jsonValue);
         _api.ThrowIfFailed(result, "yrx_compiler_define_global_json");
         return this;
@@ -280,7 +280,7 @@ public sealed class YaraXCompiler : IDisposable
     public string GetErrorsJson()
     {
         ThrowIfDisposed();
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerErrorsJson(_handle.RawHandle, out var bufferPtr);
         _api.ThrowIfFailed(result, "yrx_compiler_errors_json");
         return _api.CopyBufferUtf8StringAndDestroy(bufferPtr);
@@ -291,7 +291,7 @@ public sealed class YaraXCompiler : IDisposable
     public string GetWarningsJson()
     {
         ThrowIfDisposed();
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.CompilerWarningsJson(_handle.RawHandle, out var bufferPtr);
         _api.ThrowIfFailed(result, "yrx_compiler_warnings_json");
         return _api.CopyBufferUtf8StringAndDestroy(bufferPtr);
@@ -302,7 +302,7 @@ public sealed class YaraXCompiler : IDisposable
     public YaraXRules Build()
     {
         ThrowIfDisposed();
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var rulesPtr = _api.CompilerBuild(_handle.RawHandle);
         if (rulesPtr == nint.Zero)
         {

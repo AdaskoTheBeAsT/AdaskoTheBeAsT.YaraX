@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Runtime.InteropServices;
 using AdaskoTheBeAsT.Interop.Unmanaged;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using AdaskoTheBeAsT.YaraX.Interop.Native;
@@ -41,7 +40,7 @@ public sealed class YaraXRules : IDisposable
         get
         {
             ThrowIfDisposed();
-            using var guard = NativeExecutionGuard.EnterScope();
+            using var guard = NativeExecutionGuard.EnterFrame();
             var count = _api.RulesCount(_handle.RawHandle);
             return count < 0 ? 0 : count;
         }
@@ -55,7 +54,7 @@ public sealed class YaraXRules : IDisposable
         YaraXNativeApi.ValidateNoEmbeddedNull(source, nameof(source));
 
         var api = YaraXNativeLibrary.GetApi(libraryPath);
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = api.Compile(source, out var rulesPtr);
         api.ThrowIfFailed(result, "yrx_compile");
         if (rulesPtr == nint.Zero)
@@ -81,7 +80,7 @@ public sealed class YaraXRules : IDisposable
         }
 
         var api = YaraXNativeLibrary.GetApi(libraryPath);
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         fixed (byte* dataPtr = data)
         {
             var result = api.RulesDeserialize((nint)dataPtr, (nuint)data.Length, out var rulesPtr);
@@ -118,94 +117,15 @@ public sealed class YaraXRules : IDisposable
     public IReadOnlyList<YaraXRuleInfo> GetRules()
     {
         ThrowIfDisposed();
-        using var guard = NativeExecutionGuard.EnterScope();
-
-        var state = new YaraXCallbackMarshal.CallbackState<List<YaraXRuleInfo>>(_api, []);
-        YrxRuleCallback callback = static (
-            rulePtr,
-            userData) =>
-        {
-            var current =
-                YaraXCallbackMarshal.FromUserData<YaraXCallbackMarshal.CallbackState<List<YaraXRuleInfo>>>(userData);
-            if (current.CapturedException is not null)
-            {
-                return;
-            }
-
-            try
-            {
-                if (rulePtr != nint.Zero)
-                {
-                    current.Target.Add(YaraXCallbackMarshal.ExtractRuleInfo(current.Api, rulePtr));
-                }
-            }
-            catch (Exception ex)
-            {
-                current.CaptureException(ex);
-            }
-        };
-
-        using var pin = UnmanagedLibrary.PinDelegate(callback);
-        var gcHandle = GCHandle.Alloc(state);
-        try
-        {
-            var result = _api.RulesIter(_handle.RawHandle, pin.Ptr, GCHandle.ToIntPtr(gcHandle));
-            state.ThrowIfFaulted();
-            _api.ThrowIfFailed(result, "yrx_rules_iter");
-            return state.Target;
-        }
-        finally
-        {
-            gcHandle.Free();
-        }
+        using var guard = NativeExecutionGuard.EnterFrame();
+        return YaraXCallbackMarshal.ReadRules(_api, _handle.RawHandle);
     }
 
     public IReadOnlyList<string> GetImports()
     {
         ThrowIfDisposed();
-        using var guard = NativeExecutionGuard.EnterScope();
-
-        var state = new YaraXCallbackMarshal.CallbackState<List<string>>(_api, []);
-        YrxImportCallback callback = static (
-            moduleNamePtr,
-            userData) =>
-        {
-            var current = YaraXCallbackMarshal.FromUserData<YaraXCallbackMarshal.CallbackState<List<string>>>(userData);
-            if (current.CapturedException is not null)
-            {
-                return;
-            }
-
-            try
-            {
-                if (moduleNamePtr != nint.Zero)
-                {
-                    var name = Marshal.PtrToStringUTF8(moduleNamePtr);
-                    if (name is not null)
-                    {
-                        current.Target.Add(name);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                current.CaptureException(ex);
-            }
-        };
-
-        using var pin = UnmanagedLibrary.PinDelegate(callback);
-        var gcHandle = GCHandle.Alloc(state);
-        try
-        {
-            var result = _api.RulesIterImports(_handle.RawHandle, pin.Ptr, GCHandle.ToIntPtr(gcHandle));
-            state.ThrowIfFaulted();
-            _api.ThrowIfFailed(result, "yrx_rules_iter_imports");
-            return state.Target;
-        }
-        finally
-        {
-            gcHandle.Free();
-        }
+        using var guard = NativeExecutionGuard.EnterFrame();
+        return YaraXCallbackMarshal.ReadImports(_api, _handle.RawHandle);
     }
 
     public YaraXRulesInfo GetInfo()
@@ -223,7 +143,7 @@ public sealed class YaraXRules : IDisposable
     public byte[] Serialize()
     {
         ThrowIfDisposed();
-        using var guard = NativeExecutionGuard.EnterScope();
+        using var guard = NativeExecutionGuard.EnterFrame();
         var result = _api.RulesSerialize(_handle.RawHandle, out var bufferPtr);
         _api.ThrowIfFailed(result, "yrx_rules_serialize");
         return _api.CopyBufferAndDestroy(bufferPtr);

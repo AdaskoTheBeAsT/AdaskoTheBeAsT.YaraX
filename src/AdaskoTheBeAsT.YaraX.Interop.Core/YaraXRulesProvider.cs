@@ -1,10 +1,12 @@
 using System;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
+using AdaskoTheBeAsT.Interop.Execution;
 using AdaskoTheBeAsT.YaraX.Contracts;
 using Microsoft.Extensions.Options;
 
@@ -13,11 +15,7 @@ namespace AdaskoTheBeAsT.YaraX.Interop;
 public sealed class YaraXRulesProvider : IYaraXRulesProvider
 {
     private readonly YaraXConfiguration _configuration;
-    private readonly Lock _gate = new();
-    private readonly Lock _reloadGate = new();
-    private YaraXRulesSnapshot? _current;
-    private long _version;
-    private long _currentVersion;
+    private readonly VersionedResourceProvider<YaraXRulesSnapshot> _provider;
     private int _disposed;
 
     public YaraXRulesProvider(IOptions<YaraXConfiguration> options)
@@ -25,11 +23,13 @@ public sealed class YaraXRulesProvider : IYaraXRulesProvider
         ArgumentNullException.ThrowIfNull(options);
         _configuration = options.Value
                          ?? throw new ArgumentException("YaraXConfiguration options value was null.", nameof(options));
+        _provider = new VersionedResourceProvider<YaraXRulesSnapshot>(LoadSnapshot);
+        _provider.ResourceChanged += OnResourceChanged;
     }
 
     public event EventHandler<YaraXRulesReloadedEventArgs>? RulesReloaded;
 
-    public long CurrentVersion => Volatile.Read(ref _currentVersion);
+    public long CurrentVersion => _provider.CurrentVersion;
 
     public YaraXRules Rules
     {
@@ -52,33 +52,30 @@ public sealed class YaraXRulesProvider : IYaraXRulesProvider
         return lease.Status;
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification =
+            "Ownership of the underlying VersionedResourceLease transfers to the returned YaraXRulesLease.")]
     public YaraXRulesLease AcquireRules()
     {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            if (_current?.TryAddRef() == true)
-            {
-                return new YaraXRulesLease(_current);
-            }
-        }
-
-        return LoadInitialAndAcquire();
+#pragma warning disable IDISP001 // Ownership of VersionedResourceLease transfers to YaraXRulesLease.
+        return new YaraXRulesLease(_provider.Acquire());
+#pragma warning restore IDISP001
     }
 
     public YaraXRulesStatus Reload()
     {
-        using var activity = YaraXTelemetry.ActivitySource.StartActivity("yarax.rules.reload");
+        using var activity = YaraXTelemetry.ActivitySource.StartActivity(
+            "yarax.rules.reload",
+            ActivityKind.Internal,
+            parentContext: default);
         try
         {
-            lock (_reloadGate)
-            {
-                ThrowIfDisposed();
-                var loaded = LoadRules(_configuration);
-                var status = InstallRules(loaded.Rules, loaded.SourceDescription, loaded.Manifest);
-                YaraXTelemetry.RecordRulesReload(activity, succeeded: true, status.Version, status.RuleCount);
-                return status;
-            }
+            using var lease = _provider.ReloadAndAcquire();
+            var status = lease.Resource.GetOrCreateStatus(lease.Version, lease.LoadedAtUtc);
+            YaraXTelemetry.RecordRulesReload(activity, succeeded: true, status.Version, status.RuleCount);
+            return status;
         }
         catch
         {
@@ -87,6 +84,10 @@ public sealed class YaraXRulesProvider : IYaraXRulesProvider
         }
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of YaraXRulesSnapshot transfers to VersionedResourceProvider on SwapAndAcquire.")]
     public YaraXRulesStatus SwapRules(
         YaraXRules rules,
         string sourceDescription,
@@ -95,36 +96,30 @@ public sealed class YaraXRulesProvider : IYaraXRulesProvider
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceDescription);
 
-        lock (_reloadGate)
+        if (Volatile.Read(ref _disposed) != 0)
         {
-            if (Volatile.Read(ref _disposed) != 0)
-            {
 #pragma warning disable IDISP007 // SwapRules assumes ownership of rules on handoff and disposes it if provider is already disposed.
-                rules.Dispose();
+            rules.Dispose();
 #pragma warning restore IDISP007
-                throw new ObjectDisposedException(nameof(YaraXRulesProvider));
-            }
-
-            return InstallRules(rules, sourceDescription, forgeManifest);
+            throw new ObjectDisposedException(nameof(YaraXRulesProvider));
         }
+
+#pragma warning disable IDISP001 // Ownership of YaraXRulesSnapshot transfers to VersionedResourceProvider.
+        var snapshot = new YaraXRulesSnapshot(rules, sourceDescription, forgeManifest);
+#pragma warning restore IDISP001
+        using var lease = _provider.SwapAndAcquire(snapshot);
+        return lease.Resource.GetOrCreateStatus(lease.Version, lease.LoadedAtUtc);
     }
 
     public void Dispose()
     {
-        YaraXRulesSnapshot? previous;
-        lock (_gate)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            {
-                return;
-            }
-
-            previous = _current;
-            _current = null;
-            Volatile.Write(ref _currentVersion, 0);
+            return;
         }
 
-        previous?.Release();
+        _provider.ResourceChanged -= OnResourceChanged;
+        _provider.Dispose();
     }
 
     [SuppressMessage(
@@ -357,105 +352,46 @@ public sealed class YaraXRulesProvider : IYaraXRulesProvider
         return new LoadedRules(compiled, description, Manifest: null);
     }
 
-    private YaraXRulesLease LoadInitialAndAcquire()
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of the returned YaraXRulesSnapshot transfers to VersionedResourceProvider.")]
+    private YaraXRulesSnapshot LoadSnapshot()
     {
-        lock (_reloadGate)
+        var loaded = LoadRules(_configuration);
+        try
         {
-            lock (_gate)
-            {
-                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-                if (_current?.TryAddRef() == true)
-                {
-                    return new YaraXRulesLease(_current);
-                }
-            }
-
-            var loaded = LoadRules(_configuration);
-            return InstallRulesAndAcquire(loaded.Rules, loaded.SourceDescription, loaded.Manifest);
+            return new YaraXRulesSnapshot(loaded.Rules, loaded.SourceDescription, loaded.Manifest);
+        }
+        catch
+        {
+            loaded.Rules.Dispose();
+            throw;
         }
     }
 
-    private YaraXRulesStatus InstallRules(
-        YaraXRules rules,
-        string sourceDescription,
-        YaraForgeManifest? manifest)
+    private void OnResourceChanged(
+        object? sender,
+        VersionedResourceChangedEventArgs e)
     {
-        YaraXRulesSnapshot? previous;
+        var handler = RulesReloaded;
+        if (handler is null)
+        {
+            return;
+        }
+
+        if (!_provider.TryAcquire(out var lease))
+        {
+            return;
+        }
+
         YaraXRulesStatus status;
-        lock (_gate)
+        using (lease)
         {
-            if (Volatile.Read(ref _disposed) != 0)
-            {
-#pragma warning disable IDISP007 // InstallRules owns rules and disposes it when provider was disposed concurrently.
-                rules.Dispose();
-#pragma warning restore IDISP007
-                throw new ObjectDisposedException(nameof(YaraXRulesProvider));
-            }
-
-            var nextVersion = ++_version;
-            var next = new YaraXRulesSnapshot(
-                nextVersion,
-                rules,
-                DateTimeOffset.UtcNow,
-                sourceDescription,
-                manifest);
-            previous = _current;
-            _current = next;
-            Volatile.Write(ref _currentVersion, nextVersion);
-            status = next.Status;
+            status = lease.Resource.GetOrCreateStatus(e.Version, e.LoadedAtUtc);
         }
 
-        previous?.Release();
-        RulesReloaded?.Invoke(this, new YaraXRulesReloadedEventArgs(status));
-        return status;
-    }
-
-    private YaraXRulesLease InstallRulesAndAcquire(
-        YaraXRules rules,
-        string sourceDescription,
-        YaraForgeManifest? manifest)
-    {
-        YaraXRulesSnapshot? previous;
-        YaraXRulesLease lease;
-        YaraXRulesStatus status;
-        lock (_gate)
-        {
-            if (Volatile.Read(ref _disposed) != 0)
-            {
-#pragma warning disable IDISP007 // InstallRulesAndAcquire owns rules and disposes it when provider was disposed concurrently.
-                rules.Dispose();
-#pragma warning restore IDISP007
-                throw new ObjectDisposedException(nameof(YaraXRulesProvider));
-            }
-
-            var nextVersion = ++_version;
-            var next = new YaraXRulesSnapshot(
-                nextVersion,
-                rules,
-                DateTimeOffset.UtcNow,
-                sourceDescription,
-                manifest);
-            if (!next.TryAddRef())
-            {
-                next.Release();
-                throw new InvalidOperationException("Failed to acquire reference to newly loaded YARA rules.");
-            }
-
-            previous = _current;
-            _current = next;
-            Volatile.Write(ref _currentVersion, nextVersion);
-            status = next.Status;
-            lease = new YaraXRulesLease(next);
-        }
-
-        previous?.Release();
-        RulesReloaded?.Invoke(this, new YaraXRulesReloadedEventArgs(status));
-        return lease;
-    }
-
-    private void ThrowIfDisposed()
-    {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        handler(this, new YaraXRulesReloadedEventArgs(status));
     }
 
     private sealed record LoadedRules(

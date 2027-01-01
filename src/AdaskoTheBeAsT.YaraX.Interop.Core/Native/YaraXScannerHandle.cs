@@ -1,50 +1,50 @@
 using System;
-using System.Runtime.InteropServices;
+using AdaskoTheBeAsT.Interop.Unmanaged;
+using AdaskoTheBeAsT.YaraX.Contracts;
 
 namespace AdaskoTheBeAsT.YaraX.Interop.Native;
 
-internal sealed class YaraXScannerHandle : SafeHandle
+internal sealed class YaraXScannerHandle : DependentSafeHandle
 {
     private readonly YaraXNativeApi _api;
-    private readonly YaraXRulesHandle _rulesHandle;
-    private bool _rulesRefAdded;
 
-    public YaraXScannerHandle(
-        YaraXNativeApi api,
-        YaraXRulesHandle rulesHandle,
-        nint scannerHandle)
-        : base(nint.Zero, ownsHandle: true)
+    private YaraXScannerHandle(YaraXNativeApi api)
     {
-        ArgumentNullException.ThrowIfNull(api);
-        ArgumentNullException.ThrowIfNull(rulesHandle);
         _api = api;
-        _rulesHandle = rulesHandle;
-        _rulesHandle.DangerousAddRef(ref _rulesRefAdded);
-        SetHandle(scannerHandle);
     }
-
-    public override bool IsInvalid => handle == nint.Zero;
 
     public nint RawHandle => handle;
 
-    protected override bool ReleaseHandle()
+    public static YaraXScannerHandle Create(
+        YaraXNativeApi api,
+        YaraXRulesHandle rulesHandle)
     {
-        try
-        {
-            if (handle != nint.Zero)
-            {
-                _api.ScannerDestroy(handle);
-            }
-        }
-        finally
-        {
-            if (_rulesRefAdded)
-            {
-                _rulesRefAdded = false;
-                _rulesHandle.DangerousRelease();
-            }
-        }
+        ArgumentNullException.ThrowIfNull(api);
+        ArgumentNullException.ThrowIfNull(rulesHandle);
 
+        return Create(
+            rulesHandle,
+            api,
+            rulesRawHandle =>
+            {
+                var result = api.ScannerCreate(rulesRawHandle, out var scannerPtr);
+                api.ThrowIfFailed(result, "yrx_scanner_create");
+                if (scannerPtr == nint.Zero)
+                {
+                    throw new YaraXException(
+                        YaraXResultCode.InvalidArgument,
+                        "yrx_scanner_create returned a null handle.");
+                }
+
+                return scannerPtr;
+            },
+            api.ScannerDestroy,
+            () => new YaraXScannerHandle(api));
+    }
+
+    protected override bool ReleaseChildHandle(nint childHandle)
+    {
+        _api.ScannerDestroy(childHandle);
         return true;
     }
 }
