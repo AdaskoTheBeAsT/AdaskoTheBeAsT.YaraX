@@ -275,10 +275,14 @@ internal static class YaraXCallbackMarshal
         nint tagPtr,
         nint userData)
     {
-        if (!TagSlot.TryGetCurrent(out var current)
-            || current is null
-            || current.Boundary.HasException
-            || tagPtr == nint.Zero)
+        if (tagPtr == nint.Zero
+            || !TagSlot.TryGetCurrent(out var current)
+            || current is null)
+        {
+            return;
+        }
+
+        if (current.Boundary.HasException)
         {
             return;
         }
@@ -302,10 +306,14 @@ internal static class YaraXCallbackMarshal
         nint metadataPtr,
         nint userData)
     {
-        if (!MetadataSlot.TryGetCurrent(out var current)
-            || current is null
-            || current.Boundary.HasException
-            || metadataPtr == nint.Zero)
+        if (metadataPtr == nint.Zero
+            || !MetadataSlot.TryGetCurrent(out var current)
+            || current is null)
+        {
+            return;
+        }
+
+        if (current.Boundary.HasException)
         {
             return;
         }
@@ -326,10 +334,14 @@ internal static class YaraXCallbackMarshal
         nint patternPtr,
         nint userData)
     {
-        if (!PatternIdentifierSlot.TryGetCurrent(out var current)
-            || current is null
-            || current.Boundary.HasException
-            || patternPtr == nint.Zero)
+        if (patternPtr == nint.Zero
+            || !PatternIdentifierSlot.TryGetCurrent(out var current)
+            || current is null)
+        {
+            return;
+        }
+
+        if (current.Boundary.HasException)
         {
             return;
         }
@@ -349,10 +361,14 @@ internal static class YaraXCallbackMarshal
         nint patternPtr,
         nint userData)
     {
-        if (!PatternMatchesGroupSlot.TryGetCurrent(out var current)
-            || current is null
-            || current.Boundary.HasException
-            || patternPtr == nint.Zero)
+        if (patternPtr == nint.Zero
+            || !PatternMatchesGroupSlot.TryGetCurrent(out var current)
+            || current is null)
+        {
+            return;
+        }
+
+        if (current.Boundary.HasException)
         {
             return;
         }
@@ -379,10 +395,14 @@ internal static class YaraXCallbackMarshal
         nint matchPtr,
         nint userData)
     {
-        if (!MatchSlot.TryGetCurrent(out var current)
-            || current is null
-            || current.Boundary.HasException
-            || matchPtr == nint.Zero)
+        if (matchPtr == nint.Zero
+            || !MatchSlot.TryGetCurrent(out var current)
+            || current is null)
+        {
+            return;
+        }
+
+        if (current.Boundary.HasException)
         {
             return;
         }
@@ -409,10 +429,14 @@ internal static class YaraXCallbackMarshal
         nint rulePtr,
         nint userData)
     {
-        if (!RuleInfoSlot.TryGetCurrent(out var current)
-            || current is null
-            || current.Boundary.HasException
-            || rulePtr == nint.Zero)
+        if (rulePtr == nint.Zero
+            || !RuleInfoSlot.TryGetCurrent(out var current)
+            || current is null)
+        {
+            return;
+        }
+
+        if (current.Boundary.HasException)
         {
             return;
         }
@@ -432,10 +456,14 @@ internal static class YaraXCallbackMarshal
         nint moduleNamePtr,
         nint userData)
     {
-        if (!ImportSlot.TryGetCurrent(out var current)
-            || current is null
-            || current.Boundary.HasException
-            || moduleNamePtr == nint.Zero)
+        if (moduleNamePtr == nint.Zero
+            || !ImportSlot.TryGetCurrent(out var current)
+            || current is null)
+        {
+            return;
+        }
+
+        if (current.Boundary.HasException)
         {
             return;
         }
@@ -464,8 +492,12 @@ internal static class YaraXCallbackMarshal
         nint userData)
     {
         if (!SlowestRulesSlot.TryGetCurrent(out var current)
-            || current is null
-            || current.Boundary.HasException)
+            || current is null)
+        {
+            return;
+        }
+
+        if (current.Boundary.HasException)
         {
             return;
         }

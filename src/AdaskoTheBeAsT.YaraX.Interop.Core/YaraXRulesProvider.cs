@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
@@ -65,7 +66,10 @@ public sealed class YaraXRulesProvider : IYaraXRulesProvider
 
     public YaraXRulesStatus Reload()
     {
-        using var activity = YaraXTelemetry.ActivitySource.StartActivity("yarax.rules.reload");
+        using var activity = YaraXTelemetry.ActivitySource.StartActivity(
+            "yarax.rules.reload",
+            ActivityKind.Internal,
+            parentContext: default);
         try
         {
             using var lease = _provider.ReloadAndAcquire();

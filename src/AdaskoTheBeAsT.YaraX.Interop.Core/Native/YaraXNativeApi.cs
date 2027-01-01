@@ -11,6 +11,10 @@ namespace AdaskoTheBeAsT.YaraX.Interop.Native;
 #pragma warning disable IDISP006 // Process-pinned native library retained in PinnedLibraryCache because YARA-X embeds a process-wide wasmtime engine.
 [NativeApi(CallingConvention.Cdecl)]
 [SuppressMessage(
+    "Design",
+    "MA0038:Make method static (deprecated, use CA1822 instead)",
+    Justification = "Source-generated [NativeExport] partial methods access instance function pointer fields.")]
+[SuppressMessage(
     "Security",
     "S6640:Make sure that using \"unsafe\" is safe here",
     Justification = "Invokes raw Cdecl native exports and reads length-bounded native YARA-X buffers.")]

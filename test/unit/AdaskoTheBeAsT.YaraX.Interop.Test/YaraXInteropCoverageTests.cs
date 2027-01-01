@@ -65,25 +65,21 @@ public sealed class YaraXInteropCoverageTests
     [Fact]
     public void YaraXTelemetry_CoversAllActivityFailureReloadSyncAndDisposedGaugePaths()
     {
-        using var activityListener = new ActivityListener
-        {
-            ShouldListenTo =
-                source => string.Equals(source.Name, YaraXTelemetry.ActivitySourceName, StringComparison.Ordinal),
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
-        };
+        using var activityListener = new ActivityListener();
+        using var meterListener = new MeterListener();
+        activityListener.ShouldListenTo =
+            source => string.Equals(source.Name, YaraXTelemetry.ActivitySourceName, StringComparison.Ordinal);
+        activityListener.Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded;
         ActivitySource.AddActivityListener(activityListener);
 
-        using var meterListener = new MeterListener
+        meterListener.InstrumentPublished = (
+            instrument,
+            listener) =>
         {
-            InstrumentPublished = (
-                instrument,
-                listener) =>
+            if (string.Equals(instrument.Meter.Name, YaraXTelemetry.MeterName, StringComparison.Ordinal))
             {
-                if (string.Equals(instrument.Meter.Name, YaraXTelemetry.MeterName, StringComparison.Ordinal))
-                {
-                    listener.EnableMeasurementEvents(instrument);
-                }
-            },
+                listener.EnableMeasurementEvents(instrument);
+            }
         };
         meterListener.Start();
 
@@ -153,76 +149,84 @@ public sealed class YaraXInteropCoverageTests
             }
             """);
         using var rules = compiler.Build();
-        using var scanner = rules.CreateScanner();
-
-        scanner.SetFastScan(enabled: true);
-        scanner.SetFastScan(enabled: false);
-
-        var nanAct = () => scanner.SetGlobal("f_val", double.NaN);
-        nanAct.Should().Throw<ArgumentOutOfRangeException>();
-        var infAct = () => scanner.SetGlobal("f_val", double.PositiveInfinity);
-        infAct.Should().Throw<ArgumentOutOfRangeException>();
-
-        var badTimeout = () => YaraXScanner.ValidateScanOptions(
-            new YaraXScanOptions
-            {
-                TimeoutSeconds = 0,
-            });
-        badTimeout.Should().Throw<ArgumentOutOfRangeException>();
-        var badMax = () => YaraXScanner.ValidateScanOptions(
-            new YaraXScanOptions
-            {
-                MaxMatchesPerPattern = 0,
-            });
-        badMax.Should().Throw<ArgumentOutOfRangeException>();
-
-        // OnConsoleLog throwing callback + replacement covers console catch and previous pin disposal
-        scanner.OnConsoleLog(_ => throw new InvalidOperationException("swallowed-console"));
-        _ = scanner.Scan("hello SCAN-COV world"u8);
-        var logged = new List<string>();
-        scanner.OnConsoleLog(msg => logged.Add(msg));
-
-        // SetModuleOutput error (PE requires fields) and success (cuckoo allows empty protobuf)
-        var badModOut = () => scanner.SetModuleOutput("pe", ReadOnlySpan<byte>.Empty);
-        badModOut.Should().Throw<YaraXException>();
-        scanner.SetModuleOutput("cuckoo", ReadOnlySpan<byte>.Empty);
-
-        // SetModuleData with JSON for cuckoo (covers PinnedModuleData + ReleasePendingModuleData)
-        scanner.SetModuleData("cuckoo", "{}"u8);
-        var scanResult = scanner.Scan("hello SCAN-COV world"u8);
-        scanResult.IsMatch.Should().BeTrue();
-        logged.Should().Contain("cov-log");
-
-        // SetModuleData with empty span also exercises zero-length PinnedModuleData path
-        scanner.SetModuleData("cuckoo", ReadOnlySpan<byte>.Empty);
-
-        // Profiling APIs (either succeed if built with profiling or throw NotSupportedException via ThrowIfFailed)
+        var scanner = rules.CreateScanner();
         try
         {
-            _ = scanner.GetSlowestRules(5);
-        }
-        catch (NotSupportedException ex)
-        {
-            ex.Message.Should().NotBeNullOrEmpty();
-        }
+            scanner.SetFastScan(enabled: true);
+            scanner.SetFastScan(enabled: false);
 
-        _ = scanner.TryGetSlowestRules(5, out _);
+            scanner.Invoking(s => s.SetGlobal("f_val", double.NaN))
+                .Should()
+                .Throw<ArgumentOutOfRangeException>();
+            scanner.Invoking(s => s.SetGlobal("f_val", double.PositiveInfinity))
+                .Should()
+                .Throw<ArgumentOutOfRangeException>();
 
-        try
-        {
-            scanner.ClearProfilingData();
-        }
-        catch (NotSupportedException ex)
-        {
-            ex.Message.Should().NotBeNullOrEmpty();
-        }
+            var badTimeout = () => YaraXScanner.ValidateScanOptions(
+                new YaraXScanOptions
+                {
+                    TimeoutSeconds = 0,
+                });
+            badTimeout.Should().Throw<ArgumentOutOfRangeException>();
+            var badMax = () => YaraXScanner.ValidateScanOptions(
+                new YaraXScanOptions
+                {
+                    MaxMatchesPerPattern = 0,
+                });
+            badMax.Should().Throw<ArgumentOutOfRangeException>();
 
-        _ = scanner.TryClearProfilingData();
+            // OnConsoleLog throwing callback + replacement covers console catch and previous pin disposal
+            scanner.OnConsoleLog(_ => throw new InvalidOperationException("swallowed-console"));
+            _ = scanner.Scan("hello SCAN-COV world"u8);
+            var logged = new List<string>();
+            scanner.OnConsoleLog(msg => logged.Add(msg));
 
-        // Double dispose is idempotent
+            // SetModuleOutput error (PE requires fields) and success (cuckoo allows empty protobuf)
+            scanner.Invoking(s => s.SetModuleOutput("pe", ReadOnlySpan<byte>.Empty))
+                .Should()
+                .Throw<YaraXException>();
+            scanner.SetModuleOutput("cuckoo", ReadOnlySpan<byte>.Empty);
+
+            // SetModuleData with JSON for cuckoo (covers PinnedModuleData + ReleasePendingModuleData)
+            scanner.SetModuleData("cuckoo", "{}"u8);
+            var scanResult = scanner.Scan("hello SCAN-COV world"u8);
+            scanResult.IsMatch.Should().BeTrue();
+            logged.Should().Contain("cov-log");
+
+            // SetModuleData with empty span also exercises zero-length PinnedModuleData path
+            scanner.SetModuleData("cuckoo", ReadOnlySpan<byte>.Empty);
+
+            // Profiling APIs (either succeed if built with profiling or throw NotSupportedException via ThrowIfFailed)
+            try
+            {
+                _ = scanner.GetSlowestRules(5);
+            }
+            catch (NotSupportedException ex)
+            {
+                ex.Message.Should().NotBeNullOrEmpty();
+            }
+
+            _ = scanner.TryGetSlowestRules(5, out _);
+
+            try
+            {
+                scanner.ClearProfilingData();
+            }
+            catch (NotSupportedException ex)
+            {
+                ex.Message.Should().NotBeNullOrEmpty();
+            }
+
+            _ = scanner.TryClearProfilingData();
+
+            // Double dispose is idempotent
 #pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose.
-        scanner.Dispose();
-        scanner.Dispose();
+            scanner.Dispose();
+        }
+        finally
+        {
+            scanner.Dispose();
+        }
 #pragma warning restore IDISP016, IDISP017
     }
 
@@ -246,29 +250,35 @@ public sealed class YaraXInteropCoverageTests
             }
             """);
         using var rules = compiler.Build();
-        using var blockScanner = rules.CreateBlockScanner();
+        var blockScanner = rules.CreateBlockScanner();
+        try
+        {
+            blockScanner.SetTimeout(TimeSpan.FromSeconds(5));
+            blockScanner.SetFastScan(enabled: true);
+            blockScanner.SetFastScan(enabled: false);
+            blockScanner.SetMaxMatchesPerPattern(10);
+            blockScanner.OnConsoleLog(_ => throw new InvalidOperationException("swallowed"));
+            blockScanner.SetGlobal("g_str", "ok");
+            blockScanner.SetGlobal("g_bool", value: true);
+            blockScanner.SetGlobal("g_int", 42L);
+            blockScanner.SetGlobal("g_float", 2.5);
+            blockScanner.SetGlobalJson("g_json", "{\"k\":2}");
 
-        blockScanner.SetTimeout(TimeSpan.FromSeconds(5));
-        blockScanner.SetFastScan(enabled: true);
-        blockScanner.SetFastScan(enabled: false);
-        blockScanner.SetMaxMatchesPerPattern(10);
-        blockScanner.OnConsoleLog(_ => throw new InvalidOperationException("swallowed"));
-        blockScanner.SetGlobal("g_str", "ok");
-        blockScanner.SetGlobal("g_bool", value: true);
-        blockScanner.SetGlobal("g_int", 42L);
-        blockScanner.SetGlobal("g_float", 2.5);
-        blockScanner.SetGlobalJson("g_json", "{\"k\":2}");
+            blockScanner.Invoking(s => s.SetGlobal("g_float", double.NaN))
+                .Should()
+                .Throw<ArgumentOutOfRangeException>();
 
-        var nanAct = () => blockScanner.SetGlobal("g_float", double.NaN);
-        nanAct.Should().Throw<ArgumentOutOfRangeException>();
-
-        blockScanner.ScanBlock(baseOffset: 0, "xxBLKyy"u8);
-        var result = blockScanner.Finish();
-        result.IsMatch.Should().BeTrue();
+            blockScanner.ScanBlock(baseOffset: 0, "xxBLKyy"u8);
+            var result = blockScanner.Finish();
+            result.IsMatch.Should().BeTrue();
 
 #pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose.
-        blockScanner.Dispose();
-        blockScanner.Dispose();
+            blockScanner.Dispose();
+        }
+        finally
+        {
+            blockScanner.Dispose();
+        }
 #pragma warning restore IDISP016, IDISP017
     }
 
@@ -285,22 +295,31 @@ public sealed class YaraXInteropCoverageTests
                 "\uFEFFrule bom_rule { condition: true }",
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
-            using var compiler = new YaraXCompiler();
-            compiler.EnableFeature("experimental_feature");
-            compiler.AddSourceFile(bomFile);
-            compiler.GetErrors().Should().BeEmpty();
+            var compiler = new YaraXCompiler();
+            try
+            {
+                compiler.EnableFeature("experimental_feature");
+                compiler.AddSourceFile(bomFile);
+                compiler.GetErrors().Should().BeEmpty();
 
-            var missingDirAct = () => compiler.AddSourceDirectory(Path.Combine(tempDir, "does-not-exist"));
-            missingDirAct.Should().Throw<DirectoryNotFoundException>();
+                var missingDir = Path.Combine(tempDir, "does-not-exist");
+                compiler.Invoking(c => c.AddSourceDirectory(missingDir))
+                    .Should()
+                    .Throw<DirectoryNotFoundException>();
 
-            var nanAct = () => compiler.DefineGlobal("x", double.NaN);
-            nanAct.Should().Throw<ArgumentOutOfRangeException>();
+                compiler.Invoking(c => c.DefineGlobal("x", double.NaN))
+                    .Should()
+                    .Throw<ArgumentOutOfRangeException>();
 
-            YaraXCompiler.ParseDiagnostics(string.Empty).Should().BeEmpty();
+                YaraXCompiler.ParseDiagnostics(string.Empty).Should().BeEmpty();
 
 #pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose.
-            compiler.Dispose();
-            compiler.Dispose();
+                compiler.Dispose();
+            }
+            finally
+            {
+                compiler.Dispose();
+            }
 #pragma warning restore IDISP016, IDISP017
 
             var emptyDeserAct = () => YaraXRules.Deserialize(ReadOnlySpan<byte>.Empty);
@@ -440,19 +459,21 @@ public sealed class YaraXInteropCoverageTests
                 CompiledRulesFilePath = Path.Combine(tempDir, "missing.yrxc"),
             };
             using var missingCompiledProvider =
-                new YaraXRulesProvider(Microsoft.Extensions.Options.Options.Create(missingCompiledConfig));
-            var missingCompiledAct = () => missingCompiledProvider.AcquireRules();
-            missingCompiledAct.Should().Throw<FileNotFoundException>();
+                new YaraXRulesProvider(Options.Create(missingCompiledConfig));
+            missingCompiledProvider.Invoking(p => p.AcquireRules())
+                .Should()
+                .Throw<FileNotFoundException>();
 
             // Empty rules with AllowEmptyRules = false -> InvalidOperationException
             var emptyConfig = new YaraXConfiguration
             {
                 AllowEmptyRules = false,
             };
-            using var emptyProvider = new YaraXRulesProvider(Microsoft.Extensions.Options.Options.Create(emptyConfig));
+            using var emptyProvider = new YaraXRulesProvider(Options.Create(emptyConfig));
             emptyProvider.HasCachedYaraForgeRulesForConfiguredPackage().Should().BeFalse();
-            var emptyAct = () => emptyProvider.AcquireRules();
-            emptyAct.Should().Throw<InvalidOperationException>();
+            emptyProvider.Invoking(p => p.AcquireRules())
+                .Should()
+                .Throw<InvalidOperationException>();
 
             // CompileFromSources with IgnoredModules + IncludeDirectories + inline rule
             await File.WriteAllTextAsync(
@@ -474,22 +495,42 @@ public sealed class YaraXInteropCoverageTests
                     """include "inc.yar" """,
                 },
             };
-            using var compiledProvider =
-                new YaraXRulesProvider(Microsoft.Extensions.Options.Options.Create(compileConfig));
-            using var compiledLease = compiledProvider.AcquireRules();
-            compiledLease.Version.Should().Be(1);
-
-            // Serialize rules to disk with matching manifest, then load via CompiledRulesFilePath and via Manifest in directory
             var compiledPath = Path.Combine(tempDir, "yara-forge-core.yrxc");
-            compiledLease.Rules.SerializeToFile(compiledPath);
-            var manifest = new YaraForgeManifest
+            YaraForgeManifest manifest;
+            var compiledProvider = new YaraXRulesProvider(Options.Create(compileConfig));
+            try
             {
-                Package = YaraForgePackage.Core,
-                ReleaseTag = "20261129",
-                CompiledFileName = "yara-forge-core.yrxc",
-                CompiledFileSha256 = "abc",
-                RuleCount = compiledLease.Rules.Count,
-            };
+                using (var compiledLease = compiledProvider.AcquireRules())
+                {
+                    compiledLease.Version.Should().Be(1);
+
+                    // Serialize rules to disk with matching manifest, then load via CompiledRulesFilePath and via Manifest in directory
+                    compiledLease.Rules.SerializeToFile(compiledPath);
+                    manifest = new YaraForgeManifest
+                    {
+                        Package = YaraForgePackage.Core,
+                        ReleaseTag = "20261129",
+                        CompiledFileName = "yara-forge-core.yrxc",
+                        CompiledFileSha256 = "abc",
+                        RuleCount = compiledLease.Rules.Count,
+                    };
+                }
+
+                // SwapRules after Dispose throws ObjectDisposedException and disposes passed rules; double Dispose is idempotent
+#pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose and post-dispose SwapRules behavior.
+                compiledProvider.Dispose();
+                using var swapRules = YaraXRules.Compile("rule swap_after_dispose { condition: true }");
+                (compiledProvider, swapRules)
+                    .Invoking(x => x.compiledProvider.SwapRules(x.swapRules, "after-dispose"))
+                    .Should()
+                    .Throw<ObjectDisposedException>();
+            }
+            finally
+            {
+                compiledProvider.Dispose();
+            }
+#pragma warning restore IDISP016, IDISP017
+
             await File.WriteAllTextAsync(
                 Path.Combine(tempDir, YaraForgeOptions.ManifestFileName),
                 JsonSerializer.Serialize(manifest),
@@ -500,7 +541,7 @@ public sealed class YaraXInteropCoverageTests
             {
                 CompiledRulesFilePath = compiledPath,
             };
-            using var fileProvider = new YaraXRulesProvider(Microsoft.Extensions.Options.Options.Create(fileConfig));
+            using var fileProvider = new YaraXRulesProvider(Options.Create(fileConfig));
             fileProvider.GetRulesStatus().ForgeManifest.Should().NotBeNull();
 
             // Load via Manifest in RulesDirectory + HasCachedYaraForgeRulesForConfiguredPackage
@@ -509,7 +550,7 @@ public sealed class YaraXInteropCoverageTests
                 RulesDirectory = tempDir,
             };
             using var manifestDirProvider =
-                new YaraXRulesProvider(Microsoft.Extensions.Options.Options.Create(manifestDirConfig));
+                new YaraXRulesProvider(Options.Create(manifestDirConfig));
             manifestDirProvider.HasCachedYaraForgeRulesForConfiguredPackage().Should().BeTrue();
             manifestDirProvider.GetRulesStatus().ForgeManifest.Should().NotBeNull();
 
@@ -529,21 +570,12 @@ public sealed class YaraXInteropCoverageTests
                 "rule local_fb { condition: true }",
                 TestContext.Current.CancellationToken);
             using var fbProvider = new YaraXRulesProvider(
-                Microsoft.Extensions.Options.Options.Create(
+                Options.Create(
                     new YaraXConfiguration
                     {
                         RulesDirectory = fallbackDir,
                     }));
             fbProvider.GetRulesStatus().RuleCount.Should().Be(1);
-
-            // SwapRules after Dispose throws ObjectDisposedException and disposes passed rules; double Dispose is idempotent
-#pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose and post-dispose SwapRules behavior.
-            compiledProvider.Dispose();
-            compiledProvider.Dispose();
-            using var swapRules = YaraXRules.Compile("rule swap_after_dispose { condition: true }");
-            var swapAct = () => compiledProvider.SwapRules(swapRules, "after-dispose");
-            swapAct.Should().Throw<ObjectDisposedException>();
-#pragma warning restore IDISP016, IDISP017
 
             // Disposing a YaraXRulesSnapshot disposes the underlying rules; accessing a disposed lease throws
             using var snapRules = YaraXRules.Compile("rule snap_rule { condition: true }");
@@ -568,16 +600,23 @@ public sealed class YaraXInteropCoverageTests
                 },
             };
             using var sessionProvider =
-                new YaraXRulesProvider(Microsoft.Extensions.Options.Options.Create(sessionConfig));
-            using var session = new YaraXScannerSession(sessionProvider, sessionConfig);
-            session.LoadedRulesVersion.Should().Be(1);
-            var tooBigAct = () => session.ScanBytes(
-                "12345"u8,
-                cancellationToken: TestContext.Current.CancellationToken);
-            tooBigAct.Should().Throw<YaraXPayloadTooLargeException>();
+                new YaraXRulesProvider(Options.Create(sessionConfig));
+            var session = new YaraXScannerSession(sessionProvider, sessionConfig);
+            try
+            {
+                session.LoadedRulesVersion.Should().Be(1);
+                session.Invoking(s => s.ScanBytes(
+                        "12345"u8,
+                        cancellationToken: TestContext.Current.CancellationToken))
+                    .Should()
+                    .Throw<YaraXPayloadTooLargeException>();
 #pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose.
-            session.Dispose();
-            session.Dispose();
+                session.Dispose();
+            }
+            finally
+            {
+                session.Dispose();
+            }
 #pragma warning restore IDISP016, IDISP017
 
             // YaraXRulesMonitorHostedService helpers
@@ -632,7 +671,7 @@ public sealed class YaraXInteropCoverageTests
                     "rule sp_rule { condition: true }",
                 },
             };
-            var opts = Microsoft.Extensions.Options.Options.Create(config);
+            var opts = Options.Create(config);
             var gate = new YaraXSpoolAdmissionGate(opts);
 
             // UnregisterActiveFile null/whitespace no-op and IsValidSpoolFileName mismatch
@@ -718,16 +757,22 @@ public sealed class YaraXInteropCoverageTests
             var startupSpool = Path.Combine(tempDir, $"scan-{Guid.NewGuid():N}.tmp");
             await File.WriteAllTextAsync(startupSpool, "abandoned", TestContext.Current.CancellationToken);
             using var provider = new YaraXRulesProvider(opts);
-            using var hosted = new YaraXSpoolAndMetricsHostedService(
+            var hosted = new YaraXSpoolAndMetricsHostedService(
                 gate,
                 provider,
                 opts,
                 NullLogger<YaraXSpoolAndMetricsHostedService>.Instance);
-            await hosted.StartAsync(TestContext.Current.CancellationToken);
-            await hosted.StopAsync(TestContext.Current.CancellationToken);
+            try
+            {
+                await hosted.StartAsync(TestContext.Current.CancellationToken);
+                await hosted.StopAsync(TestContext.Current.CancellationToken);
 #pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose.
-            hosted.Dispose();
-            hosted.Dispose();
+                hosted.Dispose();
+            }
+            finally
+            {
+                hosted.Dispose();
+            }
 #pragma warning restore IDISP016, IDISP017
 
             // YaraXScannerService: 3-arg ctor, expectedLength > MaxFileBytes, ExtractMemoryBuffer empty & non-public buffer
@@ -745,11 +790,12 @@ public sealed class YaraXInteropCoverageTests
             var service = new YaraXScannerService(dispatcher, provider, opts);
 
             await using var smallStream = new MemoryStream("abc"u8.ToArray());
-            Func<Task> expectedTooLarge = async () => _ = await service.ScanStreamAsync(
-                smallStream,
-                expectedLength: 999,
-                cancellationToken: TestContext.Current.CancellationToken);
-            await expectedTooLarge.Should().ThrowAsync<YaraXPayloadTooLargeException>();
+            await smallStream.Awaiting(s => service.ScanStreamAsync(
+                    s,
+                    expectedLength: 999,
+                    cancellationToken: TestContext.Current.CancellationToken))
+                .Should()
+                .ThrowAsync<YaraXPayloadTooLargeException>();
 
             await using var emptyStream = new MemoryStream([]);
             var emptyResult = await service.ScanStreamAsync(
@@ -790,13 +836,17 @@ public sealed class YaraXInteropCoverageTests
             // EnforceOutboundUrlValidation = false builds plain SocketsHttpHandler
             var noValidationConfig = new YaraXConfiguration();
             noValidationConfig.YaraForge.EnforceOutboundUrlValidation = false;
-            using (var svcNoVal = new YaraForgeRuleSyncService(noValidationConfig))
+            var svcNoVal = new YaraForgeRuleSyncService(noValidationConfig);
+            try
             {
-#pragma warning disable IDISP016 // Deliberately verifying idempotent double-Dispose.
+#pragma warning disable IDISP016, IDISP017 // Deliberately verifying idempotent double-Dispose.
                 svcNoVal.Dispose();
-                svcNoVal.Dispose();
-#pragma warning restore IDISP016
             }
+            finally
+            {
+                svcNoVal.Dispose();
+            }
+#pragma warning restore IDISP016, IDISP017
 
             // EnforceOutboundUrlValidation = true default ctor builds YaraForgeOutboundValidationHandler cleanly
             using (var svcDefaultVal = new YaraForgeRuleSyncService(new YaraXConfiguration()))
@@ -811,9 +861,10 @@ public sealed class YaraXInteropCoverageTests
                 sharedHttp,
                 rulesProvider: null,
                 logger: null);
-            Func<Task> noDirAct = async () =>
-                _ = await noDirSvc.SyncAsync(cancellationToken: TestContext.Current.CancellationToken);
-            await noDirAct.Should().ThrowAsync<InvalidOperationException>().WithMessage("*No target directory*");
+            await noDirSvc.Awaiting(s => s.SyncAsync(cancellationToken: TestContext.Current.CancellationToken))
+                .Should()
+                .ThrowAsync<InvalidOperationException>()
+                .WithMessage("*No target directory*");
 
             // Release missing expected asset -> InvalidOperationException
             var cfg = new YaraXConfiguration
@@ -833,9 +884,8 @@ public sealed class YaraXInteropCoverageTests
                 assetZip: []);
             using var missingAssetHttp = new HttpClient(missingAssetHandler);
             using var missingAssetSvc = new YaraForgeRuleSyncService(cfg, missingAssetHttp);
-            Func<Task> missingAssetAct = async () =>
-                _ = await missingAssetSvc.SyncAsync(cancellationToken: TestContext.Current.CancellationToken);
-            await missingAssetAct.Should()
+            await missingAssetSvc.Awaiting(s => s.SyncAsync(cancellationToken: TestContext.Current.CancellationToken))
+                .Should()
                 .ThrowAsync<InvalidOperationException>()
                 .WithMessage("*does not contain asset*");
 
@@ -874,9 +924,10 @@ public sealed class YaraXInteropCoverageTests
             using var emptyZipHandler = new StubForgeHandler(emptyZipReleaseJson, emptyZip);
             using var emptyZipHttp = new HttpClient(emptyZipHandler);
             using var emptyZipSvc = new YaraForgeRuleSyncService(cfg, emptyZipHttp);
-            Func<Task> emptyZipAct = async () =>
-                _ = await emptyZipSvc.SyncAsync(cancellationToken: TestContext.Current.CancellationToken);
-            await emptyZipAct.Should().ThrowAsync<InvalidDataException>().WithMessage("*does not contain a .yar*");
+            await emptyZipSvc.Awaiting(s => s.SyncAsync(cancellationToken: TestContext.Current.CancellationToken))
+                .Should()
+                .ThrowAsync<InvalidDataException>()
+                .WithMessage("*does not contain a .yar*");
 
             // Valid zip sync with GitHubToken + IgnoredModules + ReloadProvider=false, then up-to-date sync with ReloadProvider=false & ReloadProvider=true (out-of-sync provider)
             byte[] validZip;
@@ -941,7 +992,7 @@ public sealed class YaraXInteropCoverageTests
                 RulesDirectory = tempDir,
             };
             using var outOfSyncProvider =
-                new YaraXRulesProvider(Microsoft.Extensions.Options.Options.Create(providerConfig));
+                new YaraXRulesProvider(Options.Create(providerConfig));
             using var validSvcWithProvider = new YaraForgeRuleSyncService(cfg, validHttp, outOfSyncProvider);
             var thirdSync = await validSvcWithProvider.SyncAsync(
                 new YaraForgeSyncRequest
@@ -964,10 +1015,10 @@ public sealed class YaraXInteropCoverageTests
                     {
                         IPAddress.Parse("93.184.216.34"),
                     }));
-            using var redirectClient = new HttpClient(validationHandler);
+            using var redirectInvoker = new HttpMessageInvoker(validationHandler);
             using var req = new HttpRequestMessage(HttpMethod.Get, "https://example.com/start");
             req.Headers.TryAddWithoutValidation("X-Custom-Test", "val-1");
-            using var resp = await redirectClient.SendAsync(req, TestContext.Current.CancellationToken);
+            using var resp = await redirectInvoker.SendAsync(req, TestContext.Current.CancellationToken);
             resp.StatusCode.Should().Be(HttpStatusCode.OK);
             redirectInner.FinalCustomHeader.Should().Be("val-1");
         }

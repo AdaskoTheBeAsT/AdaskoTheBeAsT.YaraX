@@ -306,10 +306,14 @@ public sealed class YaraXBlockScanner : IDisposable
         nint rulePtr,
         nint userData)
     {
-        if (!FinishSlot.TryGetCurrent(out var current)
-            || current is null
-            || current.Boundary.HasException
-            || rulePtr == nint.Zero)
+        if (rulePtr == nint.Zero
+            || !FinishSlot.TryGetCurrent(out var current)
+            || current is null)
+        {
+            return;
+        }
+
+        if (current.Boundary.HasException)
         {
             return;
         }
